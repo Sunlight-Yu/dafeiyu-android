@@ -61,7 +61,7 @@
     <h2>现在在干嘛</h2>
     <div id="doing" class="big">…</div>
     <div id="doingSub" class="sub"></div>
-    <button id="wake">🌞 一键唤醒</button>
+    <button id="wake">🌞 一键启动</button>
     <button id="sleep">⏹ 一键关闭</button>
   </div>
 
@@ -275,7 +275,7 @@ if (wb) wb.addEventListener('click', async () => {
   wb.disabled = true; wb.textContent = '叫醒中…';
   try { const res = await apiPost('/api/wake', {}); wb.textContent = res.ok ? '已唤醒 ✓' : ('失败：' + String(res.error || '').slice(0, 20)); refresh(); }
   catch (err) { wb.textContent = '唤醒失败：' + String(err.message || err).slice(0, 20); }
-  setTimeout(() => { wb.disabled = false; wb.textContent = '🌞 一键唤醒'; }, 2500);
+  setTimeout(() => { wb.disabled = false; wb.textContent = '🌞 一键启动'; }, 2500);
 });
 refresh();
 setInterval(refresh, 5000);
