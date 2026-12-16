@@ -1,6 +1,7 @@
 package com.dafeiyu.status;
 
 import android.app.Activity;
+import android.content.res.ColorStateList;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
@@ -11,7 +12,9 @@ import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.Button;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
+import android.widget.ProgressBar;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
@@ -30,28 +33,52 @@ import java.util.Date;
 import java.util.Locale;
 import java.util.TimeZone;
 
-/** 原生状态看板：直连本机 3218 接口，长轮询 /api/live 实时刷新，不再走 WebView。 */
+/** 大肥鱼女仆看板：原生界面，直连本机 3218 接口，/api/live 长轮询实时刷新。 */
 public class MainActivity extends Activity {
     private static final String BASE = "http://127.0.0.1:3218";
-    private static final int BG = 0xFF0B1020, CARD = 0xFF141C33, TEXT = 0xFFE8EDFF, SUB = 0xFF9AA3C0;
-    private static final int GREEN = 0xFF4ADE80, AMBER = 0xFFFBBF24, PINK = 0xFFFCA5A5;
+    private static final int BG1 = 0xFFFFF8FC, BG2 = 0xFFFFEDF6, CARD = 0xFFFFFFFF, BORDER = 0xFFFFD6E8;
+    private static final int TEXT = 0xFF4A364C, SUB = 0xFFA98CA8, PINK = 0xFFFF6BA6, NAVY = 0xFF4C4F8A;
+    private static final int GREEN_BG = 0xFFE0F7EC, GREEN_TX = 0xFF2E8B62;
+    private static final int AMBER_BG = 0xFFFFF1DC, AMBER_TX = 0xFFB07717;
+    private static final int GREY_BG = 0xFFF0E6F0, GREY_TX = 0xFF8D7A91;
 
-    private TextView pill, doing, doingSub, req, reqSub, min, minSub, chatList, balance, balanceSub;
+    private TextView pill, doing, doingSub, req, reqSub, min, minSub, balance, balanceSub;
+    private LinearLayout chatBox;
+    private ProgressBar reqBar, minBar;
     private Button wake, sleep;
     private String token = "";
     private volatile String digest = "";
     private volatile boolean alive = true;
     private volatile Snap snap;
     private volatile String lastError = "";
+    private String lastChatKey = "";
     private final Handler ui = new Handler(Looper.getMainLooper());
 
     private static class Snap { JSONObject inter, chat, watch, video, bill, recent; }
 
     private int dp(int v) { return (int) TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v, getResources().getDisplayMetrics()); }
-    private GradientDrawable roundBg(int color, int radius) { GradientDrawable g = new GradientDrawable(); g.setColor(color); g.setCornerRadius(dp(radius)); return g; }
+    private GradientDrawable roundBg(int color, int radius, int strokeColor) {
+        GradientDrawable g = new GradientDrawable();
+        g.setColor(color);
+        g.setCornerRadius(dp(radius));
+        if (strokeColor != 0) g.setStroke(dp(1), strokeColor);
+        return g;
+    }
     private TextView tv(String text, float sp, int color) { TextView t = new TextView(this); t.setText(text); t.setTextSize(sp); t.setTextColor(color); return t; }
     private LinearLayout.LayoutParams lp(int top, int bottom) { LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT); p.topMargin = dp(top); p.bottomMargin = dp(bottom); return p; }
-    private LinearLayout card() { LinearLayout c = new LinearLayout(this); c.setOrientation(LinearLayout.VERTICAL); c.setBackground(roundBg(CARD, 16)); c.setPadding(dp(14), dp(12), dp(14), dp(12)); return c; }
+    private LinearLayout card() {
+        LinearLayout c = new LinearLayout(this);
+        c.setOrientation(LinearLayout.VERTICAL);
+        c.setBackground(roundBg(CARD, 20, BORDER));
+        c.setPadding(dp(15), dp(13), dp(15), dp(13));
+        c.setElevation(dp(2));
+        return c;
+    }
+    private TextView section(String text) {
+        TextView t = tv(text, 12.5f, 0xFFB75A93);
+        t.setTypeface(Typeface.DEFAULT_BOLD);
+        return t;
+    }
 
     @Override protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
@@ -61,92 +88,125 @@ public class MainActivity extends Activity {
 
     private void buildUi() {
         ScrollView scroll = new ScrollView(this);
-        scroll.setBackgroundColor(BG);
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setPadding(dp(14), dp(16), dp(14), dp(20));
+        root.setPadding(dp(15), dp(16), dp(15), dp(24));
+        root.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[]{BG1, BG2}));
         scroll.addView(root);
+        scroll.setBackgroundColor(BG2);
 
+        // 顶部：头像 + 名字 + 状态
         LinearLayout header = new LinearLayout(this);
         header.setOrientation(LinearLayout.HORIZONTAL);
         header.setGravity(Gravity.CENTER_VERTICAL);
-        TextView title = tv("阳光的大肥鱼", 22, TEXT);
+        ImageView avatar = new ImageView(this);
+        avatar.setImageResource(R.drawable.avatar);
+        avatar.setLayoutParams(new LinearLayout.LayoutParams(dp(66), dp(66)));
+        header.addView(avatar);
+        LinearLayout names = new LinearLayout(this);
+        names.setOrientation(LinearLayout.VERTICAL);
+        names.setPadding(dp(12), 0, 0, 0);
+        TextView title = tv("大肥鱼", 25, TEXT);
         title.setTypeface(Typeface.DEFAULT_BOLD);
-        header.addView(title, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
-        pill = tv("连接中…", 11, SUB);
-        pill.setPadding(dp(9), dp(3), dp(9), dp(3));
-        pill.setBackground(roundBg(0xFF1C2440, 99));
+        names.addView(title);
+        names.addView(tv("🎀 主人的专属小女仆 🎀", 12.5f, PINK));
+        header.addView(names, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
+        pill = tv("● 连接中…", 11, GREY_TX);
+        pill.setPadding(dp(10), dp(5), dp(10), dp(5));
+        pill.setBackground(roundBg(GREY_BG, 99, 0));
         header.addView(pill);
-        root.addView(header, lp(0, 12));
+        root.addView(header, lp(0, 8));
 
+        TextView ribbon = tv("⋆｡°✩ ───── 女仆营业中 ───── ✩°｡⋆", 11, 0xFFD28FB8);
+        ribbon.setGravity(Gravity.CENTER);
+        root.addView(ribbon, lp(0, 10));
+
+        // 现在在干嘛
         LinearLayout now = card();
-        now.addView(tv("现在在干嘛", 12, SUB));
-        doing = tv("…", 20, TEXT);
+        now.addView(section("🐟 女仆现在在干嘛"));
+        doing = tv("…", 21, TEXT);
         doing.setTypeface(Typeface.DEFAULT_BOLD);
-        now.addView(doing, lp(6, 0));
-        doingSub = tv("", 12, SUB);
-        now.addView(doingSub, lp(4, 0));
+        now.addView(doing, lp(7, 0));
+        doingSub = tv("", 12.5f, SUB);
+        now.addView(doingSub, lp(5, 0));
         wake = new Button(this);
         wake.setText("🌞 一键启动");
         wake.setAllCaps(false);
-        wake.setTextSize(15);
-        wake.setTextColor(0xFF08111F);
+        wake.setTextSize(16);
+        wake.setTextColor(Color.WHITE);
         wake.setTypeface(Typeface.DEFAULT_BOLD);
-        GradientDrawable wg = new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, new int[]{0xFF2F6BFF, 0xFF4ADE80});
-        wg.setCornerRadius(dp(12));
+        GradientDrawable wg = new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, new int[]{0xFFFF9BC8, 0xFFFF6BA6});
+        wg.setCornerRadius(dp(16));
         wake.setBackground(wg);
-        wake.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { toggle("/api/wake", "启动中…"); } });
-        now.addView(wake, lp(10, 0));
+        wake.setElevation(dp(2));
+        wake.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { toggle("/api/wake", "🎀 启动中…"); } });
+        now.addView(wake, lp(12, 0));
         sleep = new Button(this);
         sleep.setText("⏹ 一键关闭");
         sleep.setAllCaps(false);
-        sleep.setTextSize(14);
-        sleep.setTextColor(PINK);
-        GradientDrawable sg = new GradientDrawable();
-        sg.setColor(0xFF2A1113);
-        sg.setCornerRadius(dp(12));
-        sg.setStroke(dp(1), 0xFF7F1D1D);
-        sleep.setBackground(sg);
-        sleep.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { toggle("/api/sleep", "关闭中…"); } });
-        now.addView(sleep, lp(8, 0));
-        root.addView(now, lp(0, 10));
+        sleep.setTextSize(15);
+        sleep.setTextColor(0xFFD9534F);
+        sleep.setBackground(roundBg(0xFFFFE9EE, 16, 0xFFFFC2CC));
+        sleep.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { toggle("/api/sleep", "💤 关闭中…"); } });
+        now.addView(sleep, lp(9, 0));
+        root.addView(now, lp(0, 12));
 
+        // 今日请求 / 今日观看
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);
         LinearLayout reqCard = card();
-        reqCard.addView(tv("今日请求", 12, SUB));
-        req = tv("-", 20, TEXT);
+        reqCard.addView(section("💌 今日请求"));
+        req = tv("-", 21, TEXT);
         reqCard.addView(req, lp(6, 0));
+        reqBar = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
+        reqBar.setMax(100);
+        reqBar.setProgressTintList(ColorStateList.valueOf(PINK));
+        reqBar.setLayoutParams(new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(8)));
+        reqBar.setPadding(0, 0, 0, 0);
+        reqCard.addView(reqBar, lp(8, 0));
         reqSub = tv("", 11, SUB);
-        reqCard.addView(reqSub, lp(4, 0));
+        reqCard.addView(reqSub, lp(5, 0));
         LinearLayout.LayoutParams lpw = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1);
         lpw.rightMargin = dp(5);
         row.addView(reqCard, lpw);
         LinearLayout minCard = card();
-        minCard.addView(tv("今日观看", 12, SUB));
-        min = tv("-", 20, TEXT);
+        minCard.addView(section("📺 今日观看"));
+        min = tv("-", 21, TEXT);
         minCard.addView(min, lp(6, 0));
+        minBar = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
+        minBar.setMax(100);
+        minBar.setProgressTintList(ColorStateList.valueOf(0xFF8C9EFF));
+        minBar.setLayoutParams(new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(8)));
+        minBar.setPadding(0, 0, 0, 0);
+        minCard.addView(minBar, lp(8, 0));
         minSub = tv("", 11, SUB);
-        minCard.addView(minSub, lp(4, 0));
+        minCard.addView(minSub, lp(5, 0));
         LinearLayout.LayoutParams lpm = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1);
         lpm.leftMargin = dp(5);
         row.addView(minCard, lpm);
-        root.addView(row, lp(0, 10));
+        root.addView(row, lp(0, 12));
 
+        // 最近对话
         LinearLayout chatCard = card();
-        chatCard.addView(tv("最近对话", 12, SUB));
-        chatList = tv("载入中…", 13, TEXT);
-        chatList.setLineSpacing(dp(3), 1f);
-        chatCard.addView(chatList, lp(6, 0));
-        root.addView(chatCard, lp(0, 10));
+        chatCard.addView(section("💬 最近对话"));
+        chatBox = new LinearLayout(this);
+        chatBox.setOrientation(LinearLayout.VERTICAL);
+        chatCard.addView(chatBox, lp(7, 0));
+        root.addView(chatCard, lp(0, 12));
 
+        // 余额
         LinearLayout billCard = card();
-        billCard.addView(tv("余额 · 每 15 分钟更新", 12, SUB));
-        balance = tv("¥-", 20, TEXT);
+        billCard.addView(section("🍰 余额 · 每 15 分钟更新"));
+        balance = tv("¥-", 22, TEXT);
+        balance.setTypeface(Typeface.DEFAULT_BOLD);
         billCard.addView(balance, lp(6, 0));
-        balanceSub = tv("", 11, SUB);
-        billCard.addView(balanceSub, lp(4, 0));
-        root.addView(billCard, lp(0, 0));
+        balanceSub = tv("", 11.5f, SUB);
+        billCard.addView(balanceSub, lp(5, 0));
+        root.addView(billCard, lp(0, 12));
+
+        TextView foot = tv("🐟 大肥鱼女仆咖啡厅 · 24 小时为主人营业 🐟", 11, 0xFFC79DBB);
+        foot.setGravity(Gravity.CENTER);
+        root.addView(foot, lp(4, 0));
 
         setContentView(scroll);
     }
@@ -206,9 +266,8 @@ public class MainActivity extends Activity {
             s.bill = old.bill; s.recent = old.recent;
         }
         Snap cur = s;
-        if (quickOk || old == null) { snap = cur; }
+        if (quickOk || old == null) snap = cur;
         ui.post(new Runnable() { public void run() { render(); } });
-        // 慢数据（余额 15 分钟缓存、最近对话读会话）单独取，不拖慢状态显示
         try {
             JSONObject b = new JSONObject(api("/api/billing", "GET", null, 20000));
             JSONObject r = new JSONObject(api("/api/chat/recent", "GET", null, 20000));
@@ -223,13 +282,18 @@ public class MainActivity extends Activity {
     private void render() {
         Snap s = snap;
         if (s == null) {
-            pill.setText("离线");
-            pill.setBackground(roundBg(0xFF3A1114, 99));
+            setPill("● 离线", GREY_BG, GREY_TX);
             doing.setText("⛔ 连不上大肥鱼服务");
             doingSub.setText(lastError == null ? "" : lastError);
             return;
         }
         JSONObject inter = s.inter, chat = s.chat, watch = s.watch, video = s.video, bill = s.bill, recent = s.recent;
+        if (chat == null) chat = new JSONObject();
+        if (watch == null) watch = new JSONObject();
+        if (video == null) video = new JSONObject();
+        if (inter == null) inter = new JSONObject();
+        if (bill == null) bill = new JSONObject();
+        if (recent == null) recent = new JSONObject();
         JSONObject pres = inter.optJSONObject("presence");
         String pstatus = pres != null ? pres.optString("status", "attention") : "attention";
         String plabel = pres != null ? pres.optString("label", pstatus) : "attention";
@@ -261,25 +325,24 @@ public class MainActivity extends Activity {
             && (chatStarting || "preparing".equals(pstatus) || ("attention".equals(pstatus) && (plabel + preason).matches(".*(准备|启动|核对).*")));
 
         // 状态牌
-        pill.setText(plabel);
-        if ("online".equals(pstatus) || "replying".equals(pstatus) || "seeing".equals(pstatus)) pill.setBackground(roundBg(0xFF12351F, 99));
-        else if ("offline".equals(pstatus)) pill.setBackground(roundBg(0xFF3A1114, 99));
-        else pill.setBackground(roundBg(0xFF3A2E12, 99));
-        if (closedBySwitch) { pill.setText("已关闭"); pill.setBackground(roundBg(0xFF3A2E12, 99)); }
+        if (closedBySwitch) setPill("● 已关闭", AMBER_BG, AMBER_TX);
+        else if ("online".equals(pstatus) || "replying".equals(pstatus) || "seeing".equals(pstatus)) setPill("● " + plabel, GREEN_BG, GREEN_TX);
+        else if ("offline".equals(pstatus)) setPill("● " + plabel, GREY_BG, GREY_TX);
+        else setPill("● " + plabel, AMBER_BG, AMBER_TX);
 
         // 现在在干嘛
         String d, dsub = "";
         if (watchRunning) {
-            d = "📺 正在刷视频 · " + watch.optString("phase", "");
+            d = "🎬 女仆刷视频中 · " + watch.optString("phase", "");
             JSONObject dec = watch.optJSONObject("lastDecision");
             if (dec != null) {
                 String action = dec.optString("action", "");
                 dsub = (action.isEmpty() ? "" : "刚判断：" + action + " — ") + dec.optString("reason", "");
             }
-        } else if (chatReplying) { d = "💬 正在回复…"; dsub = "在线 · 正在回复"; }
+        } else if (chatReplying) { d = "💬 正在回复主人…"; dsub = "在线 · 正在回复"; }
         else if (chatSeeing) { d = "👀 看到主人消息了"; dsub = "在线 · 看到主人消息了"; }
         else if (chatOnline) { d = "💬 在线聊天 · 等主人发消息"; dsub = plabel; }
-        else if (closedBySwitch) { d = "⏸ 已关闭所有服务"; dsub = "需要时点“一键启动”。"; }
+        else if (closedBySwitch) { d = "🌙 女仆下班中（已关闭所有服务）"; dsub = "主人想我了就点“一键启动”～"; }
         else if (chatRunning) { d = "😴 在线待命"; dsub = preason; }
         else { d = "⛔ 私信服务未运行"; dsub = preason; }
         doing.setText(d);
@@ -292,7 +355,7 @@ public class MainActivity extends Activity {
             sleep.setEnabled(true); sleep.setText("⏹ 一键关闭");
         } else if (starting) {
             wake.setVisibility(View.VISIBLE); sleep.setVisibility(View.GONE);
-            wake.setEnabled(false); wake.setText("正在启动…");
+            wake.setEnabled(false); wake.setText("🎀 正在启动…");
         } else {
             wake.setVisibility(View.VISIBLE); sleep.setVisibility(View.GONE);
             wake.setEnabled(true); wake.setText("🌞 一键启动");
@@ -304,9 +367,11 @@ public class MainActivity extends Activity {
         int rlimit = daily != null ? daily.optInt("requestLimit", 0) : 0;
         req.setText(rlimit > 0 ? requests + " / " + rlimit : String.valueOf(requests));
         reqSub.setText(rlimit > 0 ? "剩 " + (daily != null ? daily.optInt("remainingRequests", 0) : 0) + " 次" : "不限");
+        reqBar.setProgress(rlimit > 0 ? (int) Math.min(100, Math.round(requests * 100.0 / rlimit)) : 0);
         double usedMin = daily != null ? daily.optDouble("usedSeconds", 0) / 60.0 : 0;
         int limitMin = daily != null ? daily.optInt("timeLimitMinutes", 0) : 0;
         min.setText(String.format(Locale.US, "%.1f / %d 分", usedMin, limitMin));
+        minBar.setProgress(limitMin > 0 ? (int) Math.min(100, Math.round(usedMin * 100.0 / limitMin)) : 0);
         boolean allowed = video.optBoolean("allowed", false);
         String vreason = video.optString("reason", "");
         minSub.setText(allowed ? "可观看" : vreason);
@@ -325,8 +390,53 @@ public class MainActivity extends Activity {
             balanceSub.setText(bill.optString("lastError", "还没有余额数据"));
         }
 
-        // 最近对话
-        chatList.setText(buildChat(recent));
+        renderChat(recent);
+    }
+
+    private void setPill(String text, int bg, int fg) {
+        pill.setText(text);
+        pill.setTextColor(fg);
+        pill.setBackground(roundBg(bg, 99, 0));
+    }
+
+    private void renderChat(JSONObject recent) {
+        JSONArray messages = recent.optJSONArray("messages");
+        StringBuilder key = new StringBuilder();
+        if (messages != null) for (int i = Math.max(0, messages.length() - 8); i < messages.length(); i++) {
+            JSONObject m = messages.optJSONObject(i); if (m != null) key.append(m.optString("id", "")).append('|').append(m.optString("text", "")).append('|').append(m.optString("at", "")).append(';');
+        }
+        if (key.toString().equals(lastChatKey)) return;
+        lastChatKey = key.toString();
+        chatBox.removeAllViews();
+        if (messages == null || messages.length() == 0) {
+            TextView empty = tv("暂时没有新对话 💭", 13, SUB);
+            chatBox.addView(empty, lp(2, 2));
+            return;
+        }
+        int start = Math.max(0, messages.length() - 8);
+        boolean first = true;
+        for (int i = messages.length() - 1; i >= start; i--) {
+            JSONObject m = messages.optJSONObject(i);
+            if (m == null) continue;
+            boolean mine = "outgoing".equals(m.optString("sender", ""));
+            String at = m.optString("at", "");
+            String time = at.contains("T") ? hhmm(at) : at;
+            String kind = m.optString("kind", "");
+            String text = m.optString("text", "");
+            if (text.isEmpty() && "video".equals(kind)) text = "🎬 转发了视频" + (m.optString("mediaAuthor", "").isEmpty() ? "" : "（@" + m.optString("mediaAuthor", "") + "）");
+            if (text.isEmpty()) text = "（消息）";
+            if (text.length() > 120) text = text.substring(0, 120) + "…";
+            LinearLayout line = new LinearLayout(this);
+            line.setOrientation(LinearLayout.HORIZONTAL);
+            TextView tvTime = tv(time, 11, 0xFFC3AFC6);
+            tvTime.setLayoutParams(new LinearLayout.LayoutParams(dp(46), LinearLayout.LayoutParams.WRAP_CONTENT));
+            line.addView(tvTime);
+            TextView body = tv((mine ? "🐟 小鱼：" : "👑 主人：") + text, 13, mine ? NAVY : 0xFFD0578F);
+            line.addView(body, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
+            if (!first) line.setPadding(0, dp(6), 0, 0);
+            first = false;
+            chatBox.addView(line);
+        }
     }
 
     private boolean awaitingReply(JSONObject chat) {
@@ -364,28 +474,6 @@ public class MainActivity extends Activity {
         return f.format(new Date(ms));
     }
 
-    private String buildChat(JSONObject recent) {
-        JSONArray messages = recent.optJSONArray("messages");
-        if (messages == null || messages.length() == 0) return "暂时没有新对话";
-        StringBuilder sb = new StringBuilder();
-        int start = Math.max(0, messages.length() - 8);
-        for (int i = messages.length() - 1; i >= start; i--) {
-            JSONObject m = messages.optJSONObject(i);
-            if (m == null) continue;
-            boolean mine = "outgoing".equals(m.optString("sender", ""));
-            String at = m.optString("at", "");
-            String time = at.contains("T") ? hhmm(at) : at;
-            String kind = m.optString("kind", "");
-            String text = m.optString("text", "");
-            if (text.isEmpty() && "video".equals(kind)) text = "🎬 转发了视频" + (m.optString("mediaAuthor", "").isEmpty() ? "" : "（@" + m.optString("mediaAuthor", "") + "）");
-            if (text.isEmpty()) text = "（消息）";
-            if (text.length() > 90) text = text.substring(0, 90) + "…";
-            if (sb.length() > 0) sb.append("\n");
-            sb.append(time).append("  ").append(mine ? "小鱼：" : "主人：").append(text);
-        }
-        return sb.length() == 0 ? "暂时没有新对话" : sb.toString();
-    }
-
     private void bootstrap() throws Exception {
         HttpURLConnection c = (HttpURLConnection) new URL(BASE + "/api/bootstrap").openConnection();
         c.setConnectTimeout(6000);
@@ -396,8 +484,7 @@ public class MainActivity extends Activity {
         String text = readAll(in);
         c.disconnect();
         if (code >= 400) throw new Exception("bootstrap HTTP " + code);
-        JSONObject j = new JSONObject(text);
-        token = j.optString("token", "");
+        token = new JSONObject(text).optString("token", "");
     }
 
     private String api(String path, String method, String body, int readTimeout) throws Exception {
