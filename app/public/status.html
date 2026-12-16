@@ -1,0 +1,205 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>🐟 小鱼状态</title>
+<link rel="icon" href="/icon-192.png">
+<link rel="manifest" href="/manifest.webmanifest">
+<meta name="theme-color" content="#0b1020">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="apple-touch-icon" href="/icon-192.png">
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #0b1020; color: #e8ecf8; font: 14px/1.5 -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; }
+  .wrap { max-width: 520px; margin: 0 auto; padding: 14px 12px 40px; }
+  header { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; }
+  .fish { width: 32px; height: 32px; border-radius: 50%; object-fit: cover; flex: none; }
+  h1 { font-size: 17px; margin: 0; font-weight: 600; flex: 1; }
+  #clock { font-size: 12px; color: #8b93b0; }
+  .pill { font-size: 11px; padding: 2px 8px; border-radius: 99px; background: #1c2440; color: #9aa3c0; }
+  .pill.on { background: #123a2a; color: #4ade80; }
+  .pill.warn { background: #3a2f12; color: #fbbf24; }
+  .pill.bad { background: #3a1414; color: #f87171; }
+  .card { background: #121a33; border: 1px solid #1f2a4d; border-radius: 14px; padding: 12px 14px; margin-bottom: 10px; }
+  .card h2 { font-size: 12px; color: #8b93b0; margin: 0 0 6px; font-weight: 500; letter-spacing: .04em; }
+  .big { font-size: 15px; font-weight: 600; }
+  .sub { font-size: 12px; color: #9aa3c0; margin-top: 4px; word-break: break-word; }
+  .row { display: flex; gap: 10px; }
+  .row .card { flex: 1; margin-bottom: 10px; }
+  .bar { height: 6px; border-radius: 99px; background: #1c2440; margin-top: 8px; overflow: hidden; }
+  .bar > i { display: block; height: 100%; background: linear-gradient(90deg,#2f6bff,#4ade80); border-radius: 99px; width: 0%; transition: width .4s; }
+  .num { font-variant-numeric: tabular-nums; }
+  ul { margin: 0; padding: 0; list-style: none; }
+  li.ev { font-size: 12px; color: #c2c9dd; padding: 4px 0; border-top: 1px dashed #1f2a4d; display: flex; gap: 8px; }
+  li.ev:first-child { border-top: 0; }
+  .t { color: #6b7391; flex: none; font-variant-numeric: tabular-nums; width: 54px; }
+  .msg { font-size: 12.5px; }
+  .you { color: #93c5fd; }
+  .fishline { color: #4ade80; }
+  .err { color: #f87171; font-size: 12px; }
+  footer { text-align: center; color: #5b6380; font-size: 11px; margin-top: 6px; }
+  #install { display: block; width: 100%; margin: 4px 0 10px; padding: 10px; border-radius: 12px; border: 1px solid #2f6bff; background: #16213f; color: #cfe0ff; font-size: 14px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <img class="fish" src="/icon-192.png" alt="小鱼">
+    <h1>大肥鱼</h1>
+    <span id="presence" class="pill">载入中…</span>
+  </header>
+
+  <div class="card">
+    <h2>现在在干嘛</h2>
+    <div id="doing" class="big">…</div>
+    <div id="doingSub" class="sub"></div>
+  </div>
+
+  <div class="row">
+    <div class="card">
+      <h2>今日请求</h2>
+      <div class="big num" id="req">-</div>
+      <div class="bar"><i id="reqBar"></i></div>
+      <div class="sub" id="reqSub"></div>
+    </div>
+    <div class="card">
+      <h2>今日观看</h2>
+      <div class="big num" id="min">-</div>
+      <div class="bar"><i id="minBar"></i></div>
+      <div class="sub" id="minSub"></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>最近一次观看决定</h2>
+    <div id="decision" class="big">-</div>
+    <div id="decisionSub" class="sub"></div>
+  </div>
+
+  <div class="card">
+    <h2>最近对话</h2>
+    <ul id="chat"></ul>
+  </div>
+
+  <div class="card">
+    <h2>最近动态</h2>
+    <ul id="events"></ul>
+  </div>
+
+  <button id="install" hidden>＋ 添加到桌面</button>
+  <footer id="foot">每 5 秒自动刷新</footer>
+</div>
+<script>
+const $ = id => document.getElementById(id);
+let token = null;
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const hhmm = iso => { const d = new Date(iso); return isNaN(d) ? '' : d.toTimeString().slice(0,5); };
+
+async function api(path, retry = true) {
+  const r = await fetch(path, { headers: token ? { 'x-session-token': token } : {} });
+  if (r.status === 403 && retry) {
+    // 服务重启后 token 会变，遇到 403 重新取一次 bootstrap token 再试
+    try { await boot(); } catch {}
+    return api(path, false);
+  }
+  if (!r.ok) throw new Error(path + ' HTTP ' + r.status);
+  return r.json();
+}
+async function boot() {
+  const b = await api('/api/bootstrap');
+  token = b.token;
+}
+
+function setPill(el, cls, text) { el.className = 'pill ' + cls; el.textContent = text; }
+
+async function refresh() {
+  try {
+    if (!token) await boot();
+    const [W, C, I, V, U, S] = await Promise.all([
+      api('/api/watch/state'), api('/api/chat/state'), api('/api/interactions/state'),
+      api('/api/video/status'), api('/api/usage'), api('/api/state?since=0')
+    ]);
+
+    // 在线状态
+    const pres = I.presence || {};
+    const pstatus = pres.status || 'attention';
+    setPill($('presence'), pstatus === 'online' ? 'on' : pstatus === 'replying' ? 'on' : 'warn',
+      pres.label || (pstatus === 'online' ? '在线' : pstatus));
+    $('presence').title = pres.reason || '';
+
+    // 在干嘛
+    const watching = !!W.running;
+    const chatOnline = !!C.running && pstatus === 'online';
+    let doing, doingSub = '';
+    if (watching) {
+      doing = '📺 正在刷视频 · ' + (W.phase || '');
+      const d = W.lastDecision || {};
+      doingSub = (d.action ? '刚判断：' + d.action + ' — ' : '') + (d.reason || '');
+    } else if (chatOnline || pstatus === 'replying') {
+      doing = '💬 在线聊天 · 等主人发消息';
+      doingSub = (pres.reply && pres.reply.label) || '';
+    } else if (C.running) {
+      doing = '😴 在线待命';
+      doingSub = (C.contacts && C.contacts[0] && C.contacts[0].reason) || pres.reason || '';
+    } else {
+      doing = '⛔ 私信服务未运行';
+      doingSub = pres.reason || '';
+    }
+    $('doing').textContent = doing;
+    $('doingSub').textContent = doingSub;
+
+    // 额度
+    const daily = V.daily || {};
+    const requests = daily.requests ?? 0, rlimit = daily.requestLimit;
+    $('req').textContent = rlimit ? requests + ' / ' + rlimit : String(requests);
+    $('reqBar').style.width = rlimit ? Math.min(100, requests / rlimit * 100) + '%' : '0%';
+    $('reqSub').textContent = rlimit ? '剩 ' + (daily.remainingRequests ?? 0) + ' 次' : '不限';
+    const usedMin = Math.round((daily.usedSeconds || 0) / 60 * 10) / 10;
+    const limitMin = daily.timeLimitMinutes;
+    $('min').textContent = limitMin ? usedMin + ' / ' + limitMin + ' 分' : usedMin + ' 分';
+    $('minBar').style.width = limitMin ? Math.min(100, usedMin / limitMin * 100) + '%' : '0%';
+    $('minSub').textContent = V.allowed ? '可观看' : (V.reason || '');
+
+    // 最近决定
+    const d = W.lastDecision || {};
+    $('decision').textContent = d.action ? d.action + ' — ' + (d.reason || '') : '还没有观看记录';
+    $('decisionSub').textContent = (W.lastError ? '上次错误：' + W.lastError : '') +
+      (d.reflection ? ' ｜ 反思：' + d.reflection : '');
+
+    // 最近对话：从 chat events 中拿 message.received / reply.sent
+    const cev = (C.events || []).filter(e => e.type === 'message.received' || e.type === 'reply.sent' || e.type === 'reply.failed').slice(-6).reverse();
+    $('chat').innerHTML = cev.length ? cev.map(e => {
+      if (e.type === 'message.received') {
+        const txt = (e.messages || []).map(m => m.text).filter(Boolean).join(' / ');
+        return '<li class="ev"><span class="t">' + hhmm(e.at) + '</span><span class="you">主人：' + esc(txt) + '</span></li>';
+      }
+      if (e.type === 'reply.sent') return '<li class="ev"><span class="t">' + hhmm(e.at) + '</span><span class="fishline">小鱼：' + esc(e.text) + '</span></li>';
+      return '<li class="ev"><span class="t">' + hhmm(e.at) + '</span><span class="err">回复失败：' + esc(e.message || e.code || '') + '</span></li>';
+    }).join('') : '<li class="ev">暂时没有新对话</li>';
+
+    // 最近动态：主服务 events + chat events
+    const all = [...(S.events || []).map(e => ({ ...e, src: '主' })), ...(C.events || []).map(e => ({ ...e, src: '私' }))]
+      .filter(e => e.message || e.type).sort((a, b) => (a.at || '') < (b.at || '') ? 1 : -1).slice(0, 8);
+    $('events').innerHTML = all.length ? all.map(e =>
+      '<li class="ev"><span class="t">' + hhmm(e.at) + '</span><span>' + esc(e.type || '') + (e.message ? ' · ' + esc(String(e.message).slice(0, 70)) : '') + '</span></li>'
+    ).join('') : '<li class="ev">暂无动态</li>';
+
+    $('foot').textContent = '最后刷新 ' + new Date().toTimeString().slice(0,8) + ' · 每 5 秒自动刷新';
+  } catch (err) {
+    $('foot').textContent = '刷新失败：' + err.message;
+  }
+}
+let installPrompt = null;
+window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installPrompt = e; const b = $('install'); if (b) { b.hidden = false; } });
+const ib = $('install');
+if (ib) ib.addEventListener('click', async () => { if (!installPrompt) return; installPrompt.prompt(); await installPrompt.userChoice; installPrompt = null; ib.hidden = true; });
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
+refresh();
+setInterval(refresh, 5000);
+</script>
+</body>
+</html>

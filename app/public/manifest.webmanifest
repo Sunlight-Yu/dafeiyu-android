@@ -1,0 +1,14 @@
+{
+  "name": "大肥鱼 · 状态",
+  "short_name": "小鱼状态",
+  "description": "大肥鱼抖音助手状态看板",
+  "start_url": "/status",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#0b1020",
+  "theme_color": "#0b1020",
+  "icons": [
+    { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable" },
+    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}

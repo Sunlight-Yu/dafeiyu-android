@@ -1,0 +1,12 @@
+node_modules/
+state/
+*.log
+run-server.sh
+*.jks
+*.keystore
+qr*.png
+login-*.png
+self-page.png
+build/
+out/
+gen/

@@ -1,0 +1,24 @@
+#!/usr/bin/env bash
+# 大肥鱼 · 手机版启动脚本模板
+# 用法：
+#   cp scripts/run-server.sh.example ~/dafeiyu-deploy/app/run-server.sh
+#   # 编辑，填入你的 DEEPSEEK_API_KEY
+#   chmod 600 run-server.sh
+#   nohup ./run-server.sh > server.log 2>&1 &
+set -euo pipefail
+cd "$(dirname "$0")"
+
+# 必填：DeepSeek API Key（不要提交到 git！）
+export DEEPSEEK_API_KEY="sk-请替换为你自己的key"
+export DEEPSEEK_BASE_URL="https://api.deepseek.com"
+
+# 无头模式 + 看门狗
+export DOUYIN_HEADLESS=1
+
+# 可选：Chrome for Testing 路径（默认 <cwd>/chrome-linux-arm64/chrome）
+# export CHROMIUM_PATH="$HOME/dafeiyu-deploy/chrome-linux-arm64/chrome"
+
+# 可选：服务端口（默认 3218）
+# export DOUYIN_API_PORT=3218
+
+exec node app.mjs
