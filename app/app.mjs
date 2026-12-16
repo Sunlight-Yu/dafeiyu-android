@@ -633,6 +633,11 @@ export async function startApiServer({ port = Number(process.env.DOUYIN_API_PORT
         if (!failedAt || failedAt <= lastFailureRecoveredAt) return;
         if (Date.now() - failedAt > 10 * 60 * 1000) return;
         lastFailureRecoveredAt = failedAt;
+        if (Date.now() - failedAt > 120 * 1000) {
+          // 失败超过 2 分钟仍未自动重试：清一次失败计数并催调度（与人工“关开开关”等效）
+          try { await server.watchSchedule.configure({ enabled: true }, { explicit: true }); } catch {}
+          try { const pendingTick = server.watchSchedule.tick?.(); pendingTick?.catch?.(() => {}); } catch {}
+        }
         const page = controller?.page;
         if (page && !page.isClosed()) await page.close().catch(() => {});
         await controller.withPage(async () => true, { signal: AbortSignal.timeout(90000) });
