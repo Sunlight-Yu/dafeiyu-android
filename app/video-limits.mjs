@@ -54,7 +54,7 @@ const optional=(file,fallback)=>{try{return read(file);}catch(error){if(error.co
 export class VideoLimits {
   constructor({stateDir=resolveRuntimePaths().stateDir,now=Date.now}={}) {
     Object.assign(this,{stateDir,now});fs.mkdirSync(stateDir,{recursive:true});
-    this.policyFile=path.join(stateDir,'video-policy.json');this.sessionsFile=path.join(stateDir,'video-sessions.json');this.guardFile=path.join(stateDir,'video-control.guard');this.usageFile=path.join(stateDir,'video-usage.json');this.budgetFile=path.join(stateDir,'watch-budget.json');this.scheduleFile=path.join(stateDir,'watch-schedule-policy.json');
+    this.policyFile=path.join(stateDir,'video-policy.json');this.bonusFile=path.join(stateDir,'video-bonus.json');this.sessionsFile=path.join(stateDir,'video-sessions.json');this.guardFile=path.join(stateDir,'video-control.guard');this.usageFile=path.join(stateDir,'video-usage.json');this.budgetFile=path.join(stateDir,'watch-budget.json');this.scheduleFile=path.join(stateDir,'watch-schedule-policy.json');
     const legacySchedule=optional(this.scheduleFile,null);initialize(this.policyFile,{...DEFAULT_VIDEO_POLICY,...(legacySchedule?.maxRequests!==undefined?{dailyRequests:legacySchedule.maxRequests}:{})});initialize(this.sessionsFile,{version:1,current:null});initialize(this.usageFile,{version:1,days:{},active:null});this.enforcing=false;
   }
   control(action) {
@@ -98,11 +98,13 @@ export class VideoLimits {
     const policy=this.policy(),sessions=read(this.sessionsFile);if(!Number.isFinite(now))throw new Error('当前时间无效，未允许刷视频。');
     if(sessions.version!==1||sessions.current&&(!Number.isFinite(sessions.current.startAt)||typeof sessions.current.id!=='string'||!['active','ended','expired'].includes(sessions.current.status)||sessions.current.expiresAt!==null&&!Number.isFinite(sessions.current.expiresAt)))throw new Error('视频运行记录损坏，未继续观看。');
     const usage=this.accrue(this.usage(),policy,now),budget=this.budget(),date=dateKey(now),usedSeconds=usage.days[date]||0,requests=budget.days[date]||0;
-    const remainingSeconds=policy.dailyMinutes===null?null:Math.max(0,policy.dailyMinutes*60-usedSeconds),remainingRequests=policy.dailyRequests===null?null:Math.max(0,policy.dailyRequests-requests),window=allowedWindow(policy,now);
+    let bonusRequests=0;try{const bonus=optional(this.bonusFile,null);if(bonus?.version===1&&bonus.days&&typeof bonus.days==='object'&&Number.isFinite(bonus.days[date]))bonusRequests=Math.max(0,Math.floor(bonus.days[date]));}catch{}
+    const requestLimit=policy.dailyRequests===null?null:policy.dailyRequests+bonusRequests;
+    const remainingSeconds=policy.dailyMinutes===null?null:Math.max(0,policy.dailyMinutes*60-usedSeconds),remainingRequests=requestLimit===null?null:Math.max(0,requestLimit-requests),window=allowedWindow(policy,now);
     const worker=optional(path.join(this.stateDir,'watch-loop.lock'),null),saved=optional(path.join(this.stateDir,'watch-state.json'),null),lastRequestPending=worker&&Number.isSafeInteger(worker.pid)&&worker.pid>0&&alive(worker.pid)&&Number.isFinite(worker.heartbeatAt)&&now-worker.heartbeatAt>=0&&now-worker.heartbeatAt<5000&&saved?.pendingRequests===1&&['model','comment-model'].includes(saved.phase)&&typeof worker.runId==='string'&&saved.runId===worker.runId&&saved.sessionId===worker.sessionId&&saved.source===worker.source;
     let reason='',reasonCode='';if(!policy.enabled){reason='允许观看已关闭。';reasonCode='disabled';}else if(!window){reason='当前不在允许刷视频的时间段。';reasonCode='outside-window';}else if(remainingSeconds!==null&&remainingSeconds<=0){reason='今天的观看时长已用完，等待上海时间次日恢复。';reasonCode='daily-time';}else if(remainingRequests!==null&&remainingRequests<=0&&!lastRequestPending){reason='今天的观看模型请求次数已用完，等待上海时间次日恢复。';reasonCode='daily-requests';}
     const expiresAt=window?window.expiresAt:null,session=sessions.current?{...sessions.current,expiresAt}:null;
-    return{protocol:'video-limits-v2',timeZone:'Asia/Shanghai',now,policy,session,window,allowed:!reason,reason,reasonCode,daily:{date,usedSeconds,remainingSeconds,requests,remainingRequests,timeLimitMinutes:policy.dailyMinutes,requestLimit:policy.dailyRequests},remainingSeconds:reason?0:remainingSeconds===null?expiresAt===null?null:Math.max(0,(expiresAt-now)/1000):expiresAt===null?remainingSeconds:Math.min(remainingSeconds,Math.max(0,(expiresAt-now)/1000))};
+    return{protocol:'video-limits-v2',timeZone:'Asia/Shanghai',now,policy,session,window,allowed:!reason,reason,reasonCode,daily:{date,usedSeconds,remainingSeconds,requests,remainingRequests,timeLimitMinutes:policy.dailyMinutes,requestLimit,extraRequests:bonusRequests},remainingSeconds:reason?0:remainingSeconds===null?expiresAt===null?null:Math.max(0,(expiresAt-now)/1000):expiresAt===null?remainingSeconds:Math.min(remainingSeconds,Math.max(0,(expiresAt-now)/1000))};
   }
   savePolicy(input,{explicit=false}={}) {
     if(!explicit)throw new Error('视频时间设置只能由用户在控制台明确修改。');
