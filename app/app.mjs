@@ -373,6 +373,31 @@ export function createApiServer({ controller, config, personaMemory, watchServic
       if (url.pathname.startsWith('/api/watch/')) {
         if (!watchService) return reply(response, 503, { error: '自主观看模块尚未就绪。' });
         if (request.method === 'GET' && url.pathname === '/api/watch/schedule') return reply(response,200,watchSchedule.state());
+        if (request.method === 'GET' && url.pathname === '/api/watch/topics') {
+          try {
+            const file = path.join(stateDir, 'watch-topic-stats.json');
+            let data = null;
+            try { data = JSON.parse(await fs.readFile(file, 'utf8')); } catch {}
+            const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Shanghai' }).format(new Date());
+            const sortTopics = obj => Object.entries(obj || {}).map(([topic, v]) => ({ topic, count: v?.count || 0, like: v?.like || 0, neutral: v?.neutral || 0, dislike: v?.dislike || 0, lastAt: v?.lastAt || 0 })).sort((a, b) => (b.like - a.like) || (b.count - a.count) || (b.lastAt - a.lastAt)).slice(0, 10);
+            const dayEntry = data?.days?.[today];
+            const all = {};
+            for (const d of Object.values(data?.days || {})) for (const [t, v] of Object.entries(d?.topics || {})) {
+              const a = all[t] || (all[t] = { count: 0, like: 0, neutral: 0, dislike: 0, lastAt: 0 });
+              a.count += v?.count || 0; a.like += v?.like || 0; a.neutral += v?.neutral || 0; a.dislike += v?.dislike || 0; a.lastAt = Math.max(a.lastAt || 0, v?.lastAt || 0);
+            }
+            const videos = {};
+            for (const k of Object.keys(data?.videos || {})) { const tags = Array.isArray(data.videos[k]?.tags) ? data.videos[k].tags : []; if (tags.length) videos[k] = tags; }
+            for (const d of Object.values(data?.days || {})) for (const [k, v] of Object.entries(d?.videos || {})) {
+              const tags = Array.isArray(v?.tags) ? v.tags : []; if (!tags.length) continue;
+              const cur = Array.isArray(videos[k]) ? videos[k] : (videos[k] = []);
+              for (const t of tags) if (!cur.includes(t)) cur.push(t);
+            }
+            return reply(response, 200, { ok: true, day: today, today: sortTopics(dayEntry?.topics), favorite: sortTopics(all), videos });
+          } catch (error) {
+            return reply(response, 200, { ok: false, day: '', today: [], favorite: [], videos: {}, error: String(error?.message || error).slice(0, 120) });
+          }
+        }
         if (request.method === 'GET' && url.pathname === '/api/watch/state') return reply(response, 200, watchService.state());
         if (request.method === 'POST') {
           const body = await readJson(request);

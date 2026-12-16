@@ -14,6 +14,50 @@ import { UsageLedger } from './usage-ledger.mjs';
 import { BEHAVIOR_THRESHOLDS } from './persona-memory.mjs';
 
 export const WATCH_LIMITS = Object.freeze({ sampleSeconds: 3 });
+
+// 记录每次观看决策的标签，供状态看板/原生 App 统计“今日关键词 / 最爱看的标签”。
+function recordDecisionTopics(stateDir, nowMs, patch, merged) {
+  try {
+    const decision = patch?.lastDecision;
+    if (!decision || !Array.isArray(decision.topics) || !decision.topics.length || !stateDir) return;
+    const file = path.join(stateDir, 'watch-topic-stats.json');
+    let data = null;
+    try { data = JSON.parse(fs.readFileSync(file, 'utf8')); } catch {}
+    if (!data || data.version !== 1 || typeof data !== 'object') data = { version: 1, days: {}, videos: {} };
+    if (!data.days || typeof data.days !== 'object' || Array.isArray(data.days)) data.days = {};
+    if (!data.videos || typeof data.videos !== 'object' || Array.isArray(data.videos)) data.videos = {};
+    const day = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Shanghai' }).format(new Date(nowMs));
+    const entry = data.days[day] && typeof data.days[day] === 'object' ? data.days[day] : (data.days[day] = {});
+    if (!entry.topics || typeof entry.topics !== 'object') entry.topics = {};
+    if (!entry.videos || typeof entry.videos !== 'object') entry.videos = {};
+    const video = merged?.currentVideo && typeof merged.currentVideo === 'object' ? merged.currentVideo : null;
+    const vid = typeof video?.id === 'string' ? video.id : '';
+    for (const raw of decision.topics) {
+      const topic = String(raw?.topic || '').replace(/\s+/g, ' ').trim().slice(0, 40);
+      if (!topic) continue;
+      const signal = ['like', 'dislike', 'neutral'].includes(raw?.signal) ? raw.signal : 'neutral';
+      const item = entry.topics[topic] && typeof entry.topics[topic] === 'object' ? entry.topics[topic] : (entry.topics[topic] = { count: 0, like: 0, neutral: 0, dislike: 0, lastAt: 0 });
+      item.count = (item.count || 0) + 1; item[signal] = (item[signal] || 0) + 1; item.lastAt = nowMs;
+      if (vid) {
+        const addTag = (container) => {
+          const tags = Array.isArray(container.tags) ? container.tags : (container.tags = []);
+          if (!tags.includes(topic) && tags.length < 8) tags.push(topic);
+          container.lastAt = nowMs;
+          if (video?.title) container.title = String(video.title).slice(0, 120);
+          if (video?.author) container.author = String(video.author).slice(0, 60);
+        };
+        const vt = data.videos[vid] && typeof data.videos[vid] === 'object' ? data.videos[vid] : (data.videos[vid] = { tags: [] });
+        addTag(vt);
+        const ev = entry.videos[vid] && typeof entry.videos[vid] === 'object' ? entry.videos[vid] : (entry.videos[vid] = { tags: [] });
+        addTag(ev);
+      }
+    }
+    const dayKeys = Object.keys(data.days).sort().slice(-30); const days = {}; for (const k of dayKeys) days[k] = data.days[k]; data.days = days;
+    const vKeys = Object.keys(data.videos).sort((a, b) => (data.videos[b]?.lastAt || 0) - (data.videos[a]?.lastAt || 0)).slice(0, 400); const videos = {}; for (const k of vKeys) videos[k] = data.videos[k]; data.videos = videos;
+    fs.writeFileSync(file, JSON.stringify(data), { mode: 0o600 });
+  } catch {}
+}
+
 const alive = pid => { if (!Number.isSafeInteger(pid) || pid < 1) return false; try { process.kill(pid, 0); return true; } catch (error) { return error.code === 'EPERM'; } };
 const exited = pid => { if (!Number.isSafeInteger(pid) || pid < 1) return false; try { process.kill(pid, 0); return false; } catch (error) { return error.code === 'ESRCH'; } };
 const read = (file, fallback) => { try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch (error) { if (error.code === 'ENOENT') return fallback; throw new Error('自主观看状态文件损坏，未重置预算或运行锁。'); } };
@@ -121,7 +165,11 @@ export class AutonomousWatch {
     const ownRun = this.running && worker?.owned && worker.sessionId === this.sessionId && worker.source === this.source;
     return redact({ protocol: 'autonomous-watch-v1', running: Boolean(worker?.alive), owned: Boolean(worker?.owned), worker, status: stopping ? 'stopping' : worker?.alive ? 'running' : ['running', 'stopping'].includes(selectedSaved.status) ? 'stopped' : selectedSaved.status || 'stopped', sessionId, counts: { ...counts, maxRequests:null, dailyRequests: time.daily?.requests ?? budget.days[day(this.now())] ?? 0, dailyLimit: time.policy.dailyRequests ?? null }, phase: ownRun ? this.phase || 'waiting' : savedRunMatches ? selectedSaved.phase || 'waiting' : 'idle', pendingRequests: ownRun ? this.pendingRequests || 0 : savedRunMatches && selectedSaved.pendingRequests === 1 ? 1 : 0, shareProgress: ownRun ? this.shareProgress || null : savedRunMatches ? readShareProgress(selectedSaved.shareProgress) : null, options: this.optionsService.state().policy, lastDecision: selectedSaved.lastDecision || null, usage: selectedSaved.usage || null, currentVideo: selectedSaved.currentVideo || null, lastError: selectedSaved.lastError || '', lastSwitchDiagnostic: readSwitchDiagnostic(selectedSaved.lastSwitchDiagnostic), remainingSeconds: time.allowed && time.session?.id === sessionId ? time.remainingSeconds : 0 }, [this.config.apiKey]);
   }
-  save(value) { write(this.files.state, redact({ ...read(this.files.state, {}), ...value, source: this.source, sessionId: this.sessionId, runId:this.runId, updatedAt: new Date(this.now()).toISOString() }, [this.config.apiKey])); }
+  save(value) {
+    const merged = redact({ ...read(this.files.state, {}), ...value, source: this.source, sessionId: this.sessionId, runId: this.runId, updatedAt: new Date(this.now()).toISOString() }, [this.config.apiKey]);
+    write(this.files.state, merged);
+    try { recordDecisionTopics(this.stateDir, this.now(), value, merged); } catch {}
+  }
   assertAllowed() {
     this.abort?.signal.throwIfAborted();
     const worker = this.worker(); if (!worker?.owned) throw failure('自主观看已失去运行锁，停止操作。');

@@ -55,6 +55,8 @@ public class MainActivity extends Activity {
     private LinearLayout videoBox;
     private TextView decisionChip, decisionText, decisionRefl, decisionErr;
     private String lastVideosKey = null, lastDecisionChip = "", lastDecisionText = "", lastDecisionRefl = "";
+    private LinearLayout topicBox;
+    private String lastTopicsKey = null;
     private Button wake, sleep;
     private String token = "";
     private volatile String digest = "";
@@ -68,7 +70,7 @@ public class MainActivity extends Activity {
     private final Handler ui = new Handler(Looper.getMainLooper());
     private Typeface display, body;
 
-    private static class Snap { JSONObject inter, chat, watch, video, bill, recent, state; }
+    private static class Snap { JSONObject inter, chat, watch, video, bill, recent, state, topics; }
 
     private int dp(int v) { return (int) TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v, getResources().getDisplayMetrics()); }
     private GradientDrawable roundBg(int color, int radius, int strokeColor) {
@@ -251,6 +253,14 @@ public class MainActivity extends Activity {
         root.addView(quotas, lp(6, 12));
         entrance.add(quotas);
 
+        LinearLayout topicCard = card();
+        topicCard.addView(tv("关键词", 11, SUB));
+        topicBox = new LinearLayout(this);
+        topicBox.setOrientation(LinearLayout.VERTICAL);
+        topicCard.addView(topicBox, lp(8, 0));
+        root.addView(topicCard, lp(0, 12));
+        entrance.add(topicCard);
+
         addSection(root, "最近对话");
         LinearLayout chatCard = card();
         chatBox = new LinearLayout(this);
@@ -360,6 +370,7 @@ public class MainActivity extends Activity {
             if (s.video == null) s.video = old.video;
             s.bill = old.bill; s.recent = old.recent;
             s.state = old.state;
+            s.topics = old.topics;
         }
         Snap cur = s;
         if (quickOk || old == null) snap = cur;
@@ -369,10 +380,13 @@ public class MainActivity extends Activity {
             JSONObject r = new JSONObject(api("/api/chat/recent", "GET", null, 20000));
             JSONObject st = null;
             try { st = new JSONObject(api("/api/state?since=0", "GET", null, 15000)); } catch (Exception ignore) { }
+            JSONObject tp = null;
+            try { tp = new JSONObject(api("/api/watch/topics", "GET", null, 12000)); } catch (Exception ignore) { }
             Snap n = new Snap();
             Snap base = snap != null ? snap : cur;
             n.inter = base.inter; n.chat = base.chat; n.watch = base.watch; n.video = base.video; n.bill = b; n.recent = r;
             n.state = st != null ? st : base.state;
+            n.topics = tp != null ? tp : base.topics;
             snap = n;
         } catch (Exception e) { /* 慢数据失败不影响状态显示 */ }
         ui.post(new Runnable() { public void run() { render(); } });
@@ -524,7 +538,8 @@ public class MainActivity extends Activity {
         decisionErr.setVisibility(lastErr.isEmpty() ? View.GONE : View.VISIBLE);
         if (!lastErr.isEmpty()) decisionErr.setText(lastErr);
 
-        renderVideos(bill);
+        renderVideos(bill, s.topics);
+        renderTopics(s.topics);
         renderChat(recent);
 
         String nowText = new SimpleDateFormat("HH:mm:ss", Locale.US).format(new Date());
@@ -561,12 +576,66 @@ public class MainActivity extends Activity {
         return action == null || action.isEmpty() ? "—" : action;
     }
 
-    private void renderVideos(JSONObject bill) {
+    private void renderTopics(JSONObject topics) {
+        if (topicBox == null) return;
+        JSONArray list = topics != null ? topics.optJSONArray("today") : null;
+        if (list == null || list.length() == 0) list = topics != null ? topics.optJSONArray("favorite") : null;
+        StringBuilder key = new StringBuilder();
+        if (list != null) for (int i = 0; i < Math.min(8, list.length()); i++) {
+            JSONObject o = list.optJSONObject(i);
+            if (o != null) key.append(o.optString("topic", "")).append('|').append(o.optInt("count", 0)).append(';');
+        }
+        if (lastTopicsKey != null && key.toString().equals(lastTopicsKey)) return;
+        lastTopicsKey = key.toString();
+        topicBox.removeAllViews();
+        if (list == null || list.length() == 0) {
+            topicBox.addView(tv("今天还没统计到标签", 11.5f, SUB));
+            return;
+        }
+        int avail = getResources().getDisplayMetrics().widthPixels - dp(64);
+        LinearLayout row = null;
+        int used = 0;
+        int shown = Math.min(8, list.length());
+        for (int i = 0; i < shown; i++) {
+            JSONObject o = list.optJSONObject(i);
+            if (o == null) continue;
+            String text = "#" + o.optString("topic", "") + " " + o.optInt("count", 0);
+            TextView chip = tv(text, 11, 0xFFB75A93);
+            chip.setPadding(dp(9), dp(4), dp(9), dp(4));
+            chip.setBackground(roundBg(0xFFF8EDF4, 9, 0));
+            android.graphics.Paint paint = new android.graphics.Paint();
+            paint.setTextSize(11 * getResources().getDisplayMetrics().scaledDensity);
+            int w = (int) paint.measureText(text) + dp(18);
+            if (row == null || used + w + dp(6) > avail) {
+                row = new LinearLayout(this);
+                row.setOrientation(LinearLayout.HORIZONTAL);
+                LinearLayout.LayoutParams rl = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+                rl.topMargin = dp(6);
+                topicBox.addView(row, rl);
+                used = 0;
+            }
+            LinearLayout.LayoutParams cl = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+            cl.rightMargin = dp(6);
+            row.addView(chip, cl);
+            used += w + dp(6);
+            chip.setAlpha(0f);
+            chip.animate().alpha(1f).setDuration(220).setStartDelay(i * 35).start();
+        }
+    }
+
+    private void renderVideos(JSONObject bill, JSONObject topics) {
         JSONArray videos = bill.optJSONArray("videos");
+        JSONObject tagMap = topics != null ? topics.optJSONObject("videos") : null;
         StringBuilder key = new StringBuilder();
         if (videos != null) for (int i = 0; i < Math.min(5, videos.length()); i++) {
             JSONObject v = videos.optJSONObject(i); if (v == null) continue;
             key.append(v.optString("id", "")).append('|').append(v.optInt("decisions", 0)).append('|').append(v.optLong("totalTokens", 0)).append(';');
+        }
+        if (tagMap != null) for (int i = 0; i < Math.min(5, videos == null ? 0 : videos.length()); i++) {
+            JSONObject v = videos.optJSONObject(i); if (v == null) continue;
+            JSONArray tg = tagMap.optJSONArray(v.optString("id", ""));
+            if (tg != null) for (int k = 0; k < tg.length(); k++) key.append(tg.optString(k, "")).append(',');
+            key.append(';');
         }
         if (lastVideosKey != null && key.toString().equals(lastVideosKey)) return;
         lastVideosKey = key.toString();
@@ -588,36 +657,34 @@ public class MainActivity extends Activity {
                 dl.topMargin = dp(9); dl.bottomMargin = dp(9);
                 videoBox.addView(line, dl);
             }
-            LinearLayout row = new LinearLayout(this);
-            row.setOrientation(LinearLayout.HORIZONTAL);
-            row.setGravity(Gravity.TOP);
-            LinearLayout left = new LinearLayout(this);
-            left.setOrientation(LinearLayout.VERTICAL);
+            LinearLayout block = new LinearLayout(this);
+            block.setOrientation(LinearLayout.VERTICAL);
+            String author = v.optString("author", "");
+            block.addView(tv("@" + (author.isEmpty() ? "未知作者" : author), 11, 0xFF8C8698));
             String title = v.optString("title", v.optString("id", "未知作品"));
-            TextView t1 = tv(title, 13, TEXT);
+            TextView t1 = tv(title, 12.5f, TEXT);
             t1.setMaxLines(2);
             t1.setEllipsize(android.text.TextUtils.TruncateAt.END);
-            left.addView(t1);
-            String author = v.optString("author", "");
+            block.addView(t1, lp(2, 0));
             long total = v.optLong("totalTokens", 0);
             String tok = total >= 1000 ? String.format(Locale.US, "%.1fk", total / 1000.0) : String.valueOf(total);
-            StringBuilder meta = new StringBuilder();
-            meta.append(v.optInt("decisions", 0)).append(" 次");
-            if (!author.isEmpty()) meta.append(" · @").append(author);
-            meta.append(" · ").append(tok).append(" tokens");
-            left.addView(tv(meta.toString(), 10.5f, SUB), lp(4, 0));
-            row.addView(left, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
-            if (v.has("estimatedCost")) {
-                TextView cost = tv(String.format(Locale.US, "约¥%.3f", v.optDouble("estimatedCost", 0)), 12, 0xFFC2477F);
-                if (display != null) cost.setTypeface(display);
-                LinearLayout.LayoutParams cl = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-                cl.leftMargin = dp(10);
-                row.addView(cost, cl);
+            String cost = v.has("estimatedCost") ? " · " + String.format(Locale.US, "约¥%.3f", v.optDouble("estimatedCost", 0)) : "";
+            block.addView(tv(v.optInt("decisions", 0) + " 次 · 消耗 " + tok + " tokens" + cost, 10.5f, SUB), lp(3, 0));
+            JSONArray tags = tagMap != null ? tagMap.optJSONArray(v.optString("id", "")) : null;
+            if (tags != null && tags.length() > 0) {
+                StringBuilder tb = new StringBuilder();
+                for (int k = 0; k < Math.min(4, tags.length()); k++) {
+                    String tg = tags.optString(k, "");
+                    if (tg.isEmpty()) continue;
+                    if (tb.length() > 0) tb.append("  ");
+                    tb.append("#").append(tg);
+                }
+                if (tb.length() > 0) block.addView(tv(tb.toString(), 10.5f, 0xFFB75A93), lp(3, 0));
             }
-            row.setAlpha(0f);
-            row.setTranslationY(dp(6));
-            videoBox.addView(row);
-            row.animate().alpha(1f).translationY(0f).setDuration(260).setStartDelay(i * 45).start();
+            block.setAlpha(0f);
+            block.setTranslationY(dp(6));
+            videoBox.addView(block);
+            block.animate().alpha(1f).translationY(0f).setDuration(260).setStartDelay(i * 45).start();
         }
     }
 
