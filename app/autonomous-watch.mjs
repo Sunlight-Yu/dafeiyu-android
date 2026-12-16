@@ -14,6 +14,8 @@ import { UsageLedger } from './usage-ledger.mjs';
 import { BEHAVIOR_THRESHOLDS } from './persona-memory.mjs';
 
 export const WATCH_LIMITS = Object.freeze({ sampleSeconds: 3 });
+// 刷视频节奏：两条之间随机休息 1~1000 秒；每次启动（一轮）最多刷 64 条（按模型请求/额度计数）。
+export const WATCH_PACING = Object.freeze({ minSeconds: 1, maxSeconds: 1000, maxPerRun: 64 });
 
 // 记录每次观看决策的标签，供状态看板/原生 App 统计“今日关键词 / 最爱看的标签”。
 function recordDecisionTopics(stateDir, nowMs, patch, merged) {
@@ -178,6 +180,7 @@ export class AutonomousWatch {
     return time;
   }
   reserveRequest() {
+    this.runRequests = (this.runRequests || 0) + 1;
     return this.control(() => {this.assertAllowed();return this.videoLimits.reserveRequest({sessionId:this.sessionId,source:this.source}).requests;});
   }
   claimManual(kind) {
@@ -435,6 +438,7 @@ export class AutonomousWatch {
   }
   async run() {
     let status = 'stopped', lastError = '';
+    this.runRequests = 0;
     this.liveSkipStreak = 0;this.invalidDecisionStreak=0;this.shareProgress=null;
     try {
       this.save({shareProgress:null,decisionRetry:null});
@@ -449,6 +453,7 @@ export class AutonomousWatch {
       current = await this.readyAtStartup(current);
       while (true) {
         this.assertAllowed();
+        if ((this.runRequests || 0) >= WATCH_PACING.maxPerRun) { this.onEvent({ type: 'watch.pacing-limit', message: `本次最多刷 ${WATCH_PACING.maxPerRun} 条，先结束本轮。` }); break; }
         const options=this.optionsService.state().policy;
         if(isLivePreview(current.state||current)){
           if((current.state||current).livePreview.source==='active-feed-live-status'){
@@ -565,6 +570,14 @@ export class AutonomousWatch {
         }
         if (learned && decision.topics.length) this.personaMemory.updateAgentInterests({ evidenceId, topics: decision.topics, reflection: decision.reflection }, { source: this.source });
         if (['share', 'comment'].includes(decision.action)) current = await this.execute('douyin_status');
+        if ((this.runRequests || 0) >= WATCH_PACING.maxPerRun) { this.onEvent({ type: 'watch.pacing-limit', message: `本次最多刷 ${WATCH_PACING.maxPerRun} 条，先结束本轮。` }); break; }
+        const restSeconds = WATCH_PACING.minSeconds + Math.floor(Math.random() * (WATCH_PACING.maxSeconds - WATCH_PACING.minSeconds + 1));
+        try { await this.execute('douyin_pause'); } catch {}
+        this.phase = 'waiting'; this.save({ phase: 'waiting', pendingRequests: 0 });
+        this.onEvent({ type: 'watch.pacing', message: '下一条前随机休息 ' + restSeconds + ' 秒。' });
+        await this.delayImpl(restSeconds * 1000, this.abort.signal);
+        this.assertAllowed();
+        try { current = await this.execute('douyin_play'); } catch {}
       }
     } catch (error) {
       const reason = this.abort?.signal.aborted ? this.abort.signal.reason || error : error;
