@@ -283,28 +283,43 @@ export function createApiServer({ controller, config, personaMemory, watchServic
       }
       if (request.method === 'POST' && url.pathname === '/api/wake') {
         const body = await readJson(request);
-            if (Object.keys(body).length) return reply(response, 400, { error: '一键唤醒不接受参数。' });
-            const result = { ok: true, steps: [] };
-            try {
-              if (friendInteractions?.state?.().enabled !== true) { await friendInteractions.configure({ enabled: true }, { explicit: true }); result.steps.push('私信互动'); }
-              if (watchSchedule?.state?.().policy?.enabled !== true) { await watchSchedule.configure({ enabled: true }, { explicit: true }); result.steps.push('自动观看'); }
-              try { if (shareService && shareService.state?.().enabled !== true) { await shareService.configure({ enabled: true }, { explicit: true }); result.steps.push('自主分享'); } } catch (error) { result.shareError = String(error?.message || error).slice(0, 120); }
-              const pendingTick = watchSchedule?.tick?.(); if (pendingTick?.catch) pendingTick.catch(() => {});
-              result.watching = watchService.state().status;
-            } catch (error) { result.ok = false; result.error = String(error?.message || error).slice(0, 160); }
-            return reply(response, result.ok ? 200 : 409, result);
+        if (Object.keys(body).length) return reply(response, 400, { error: '一键启动不接受参数。' });
+        const result = { ok: true, steps: [] };
+        try {
+          const sleepFile = path.join(stateDir, 'fish-sleep.json');
+          let prev = null;
+          try { prev = JSON.parse(await fs.readFile(sleepFile, 'utf8'))?.prev || null; } catch {}
+          if (prev?.comments === true) { try { await commentService.configure({ enabled: true }, { explicit: true }); result.steps.push('自主评论'); } catch {} }
+          try { await friendInteractions.configure({ enabled: true }, { explicit: true }); result.steps.push('私信互动'); } catch (error) { result.chatError = String(error?.message || error).slice(0, 120); }
+          try { await watchSchedule.configure({ enabled: true }, { explicit: true }); result.steps.push('自动观看'); } catch (error) { result.watchError = String(error?.message || error).slice(0, 120); }
+          try { if (shareService?.state?.().enabled !== true) { await shareService.configure({ enabled: true }, { explicit: true }); result.steps.push('自主分享'); } } catch (error) { result.shareError = String(error?.message || error).slice(0, 120); }
+          const pendingTick = watchSchedule?.tick?.(); pendingTick?.catch?.(() => {});
+          try { await fs.unlink(sleepFile); } catch {}
+          result.watching = watchService.state().status;
+        } catch (error) { result.ok = false; result.error = String(error?.message || error).slice(0, 160); }
+        return reply(response, result.ok ? 200 : 409, result);
       }
       if (request.method === 'POST' && url.pathname === '/api/sleep') {
         const body = await readJson(request);
         if (Object.keys(body).length) return reply(response, 400, { error: '一键关闭不接受参数。' });
         const result = { ok: true, steps: [] };
         try {
+          const sleepFile = path.join(stateDir, 'fish-sleep.json');
+          const prev = {
+            watch: watchSchedule?.state?.().policy?.enabled === true,
+            chat: friendInteractions?.state?.().policy?.enabled === true,
+            share: shareService?.state?.().enabled === true,
+            comments: commentService?.state?.().enabled === true,
+          };
+          await fs.mkdir(stateDir, { recursive: true });
+          await fs.writeFile(sleepFile, JSON.stringify({ at: new Date().toISOString(), prev }));
           if (watchSchedule?.state?.().policy?.enabled === true) { await watchSchedule.configure({ enabled: false }, { explicit: true }); result.steps.push('自动观看'); }
           try { await watchService?.stop?.({ explicit: true }); } catch {}
           try { videoLimits?.endSession?.({ explicit: true, reason: '用户一键关闭。' }); } catch {}
           try { await enforceVideo?.(); } catch {}
-          if (friendInteractions?.state?.().enabled !== false) { await friendInteractions.configure({ enabled: false }, { explicit: true }); result.steps.push('私信互动'); }
+          try { await friendInteractions.configure({ enabled: false }, { explicit: true }); result.steps.push('私信互动'); } catch (error) { result.chatError = String(error?.message || error).slice(0, 120); }
           try { if (shareService?.state?.().enabled === true) { await shareService.configure({ enabled: false }, { explicit: true }); result.steps.push('自主分享'); } } catch {}
+          try { if (commentService?.state?.().enabled === true) { await commentService.configure({ enabled: false }, { explicit: true }); result.steps.push('自主评论'); } } catch {}
           result.watching = watchService?.state?.().status || '';
         } catch (error) { result.ok = false; result.error = String(error?.message || error).slice(0, 160); }
         return reply(response, result.ok ? 200 : 409, result);
@@ -762,6 +777,7 @@ export async function startApiServer({ port = Number(process.env.DOUYIN_API_PORT
         const hour = Number(new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Shanghai', hour: '2-digit', hourCycle: 'h23' }).format(new Date(now)));
         if (!(hour >= 8 && hour < 23)) return;
         const decision = watchService?.state?.()?.lastDecision;
+        if (server.watchSchedule?.state?.().policy?.enabled !== true) return;
         if (!decision || decision.action !== 'stay') return;
         const text = String(decision.reason || decision.reflection || '').replace(/\s+/g, ' ').trim();
         if (text.length < 10) return;
