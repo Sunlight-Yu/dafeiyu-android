@@ -1,7 +1,6 @@
 # 大肥鱼抖音助手 · Android 手机原生部署方案
 
 > **仓库：** <https://github.com/Sunlight-Yu/dafeiyu-android>　｜　**作者：** Sunlight（@Sunlight-Yu）
-
 > 在 **Android 手机** 上（proot Ubuntu）原生运行「大肥鱼」抖音助手 `dsh-douyin-agent`：
 > 无头 Chrome 扫码登录 → 自主刷视频 → 观看日报 → 私信自动回复 → 自主分享视频 + 一句感想 → 主动私信感想。
 > 不需要电脑、不需要 Windows、不需要 Edge。
@@ -11,101 +10,126 @@
 
 ---
 
+## ✨ 功能一览
+
+| 功能 | 说明 |
+|---|---|
+| 自主刷视频 | 无头 Chrome 里打开抖音推荐流；每次观察 5 帧（3 秒窗口，0.75 秒间隔）；模型决定 停留 / 换片 / 搜索 / 分享 / 评论 |
+| 私信自动回复 | 只回复「许可名单」里的会话；人格卡 + 记忆；支持文字/图片/表情/分享卡片理解；防止误回复旧历史 |
+| 自主分享视频 | 看完觉得好 → 转发卡片给主人 + 一句附言；带发送回执核对（不确定时暂停，避免重复发） |
+| 自主评论（可选） | 默认关闭；开启后按策略在作品下留公开评论 |
+| 主动感想 | 隔一段时间用自然口语给主人发一条「看到视频后的想法」（不再用「刚看到一个…」模板） |
+| 状态看板（Web/PWA） | `http://127.0.0.1:3218/status`：实时状态、今日额度、最近对话、余额；支持添加到桌面 |
+| 原生状态 App（2.6） | `apk/` 可自编译；无需 WebView；直连接口 + 长轮询实时刷新；有 Q 弹动画 |
+| 一键启动 / 一键关闭 | 看板/App 里的总开关：关 = 观看 + 私信 + 分享 + 评论 + 感想全部停；开 = 全部恢复；关了以后重启也保持关闭 |
+| 自动自愈 | 标签页收不到输入 → 重建；浏览器连接失联 → 重启浏览器；观看失败 → 自动重试（50 次/天，2 分钟冷却）；失败超过 2 分钟 → 自动重置计数催调度 |
+| 开机自启 | 引擎启动时自动拉起鱼服务；配合系统「自启动」后，手机重启也能自动上线（见 `scripts/enable-autostart.sh`） |
+| 费用统计 | 读取 DeepSeek 余额、按 token 估算当日消耗；看板展示「余额 / 今日估算消耗」 |
+| 定时同步 | 可选：每天 23:30 自动把本机差异同步、脱敏后推到本仓库 |
+
+---
+
 ## 📦 仓库里有什么
 
-| 目录 | 内容 |
+| 目录/文件 | 内容 |
 |---|---|
-| `app/` | 已适配无头环境的 `dsh-douyin-agent`（MIT，基于上游修改；**不含** API Key / 登录态 / 日志） |
-| `app/public/status.html` 等 | 自制的小鱼状态看板（PWA，可「添加到桌面」） |
-| `apk/` | 自制 Android WebView 套壳工程（一个 45KB 的纯 WebView Activity，可自行编译安装） |
-| `docs/` | 部署步骤、权限清单、文件清单、稳定性机制、踩坑记录 |
+| `app/` | 已适配无头环境的 `dsh-douyin-agent`（MIT，基于上游修改；**不含** API Key / 登录态 / 日志 / 状态） |
+| `app/public/status.html` 等 | 自制状态看板（PWA，可「添加到桌面」） |
+| `apk/` | 自制**原生** Android 状态 App 2.6（`小鱼状态`，直连接口、实时刷新） |
+| `docs/` | 环境、部署步骤、权限、逐文件清单、稳定性与自愈、看板与 APK、踩坑、接口与自检 |
 | `scripts/run-server.sh.example` | 启动脚本模板（需要自己填 DeepSeek API Key） |
+| `scripts/enable-autostart.sh` | 给 DSH 引擎加「开机自动拉起鱼服务」的钩子（可重复执行） |
+| `docs/08-接口与自检.md` | 所有主要 API 一览 + 验收命令 |
+
+详细文件用途见 [docs/04-文件清单.md](docs/04-文件清单.md)。
 
 ---
 
 ## 🚀 快速开始（6 步）
 
 1. **环境**：Android 手机（arm64）+ proot Ubuntu 24.04，Node ≥ 22.13（见 [docs/01-环境与准备.md](docs/01-环境与准备.md)）
-2. **准备代码**：用本仓库的 `app/`；`npm install`（国内用 npmmirror）
-3. **浏览器**：下载 **Chrome for Testing**（linux-arm64）放到 `chrome-linux-arm64/chrome`，或设置 `CHROMIUM_PATH`
-   - Playwright 自带 Chromium 缺 H.264/HEVC，抖音推荐流读不到就绪视频
-4. **启动**：复制 `scripts/run-server.sh.example` → `run-server.sh`，填 `DEEPSEEK_API_KEY`、`chmod 600`，`nohup ./run-server.sh > server.log 2>&1 &`
-5. **扫码登录**：无头 Chrome 打开抖音登录框，导出二维码（`/sdcard/Download/DSH-Go/qr.png`）→ 手机抖音扫码
-6. **配置**：`/api/bootstrap` 拿 token → 配置私信许可名单、自动回复、自主观看、自主分享、额度
-   - 详细接口见 [docs/02-部署步骤.md](docs/02-部署步骤.md)
-   - 可选：打开 `http://127.0.0.1:3218/status` 看实时状态；装 `apk/` 里的套壳 App
+2. **准备代码**：把本仓库 `app/` 放到 `~/dafeiyu-deploy/app`（见 [docs/02-部署步骤.md](docs/02-部署步骤.md)）
+3. **装依赖**：`cd ~/dafeiyu-deploy/app && npm install`（国内用 `npmmirror`）
+4. **浏览器**：下载 **Chrome for Testing**（linux-arm64）放到 `~/dafeiyu-deploy/chrome-linux-arm64/chrome`，或设置 `CHROMIUM_PATH`
+5. **启动**：`cp run-server.sh.example run-server.sh` → 填 `DEEPSEEK_API_KEY` → `chmod 600` → `nohup ./run-server.sh > server.log 2>&1 &`
+6. **配置**：打开 `http://127.0.0.1:3218/` 控制台 → 登录抖音（扫码）→ 选许可好友 → 设置观看额度/调度 → 一键启动
+
+> 只想看状态：`http://127.0.0.1:3218/status`（Web），或安装 `apk/` 编译出来的原生 App。
 
 ---
 
-## ✅ 能力清单（已完成验证）
+## 🖥️ 状态看板 & 原生 App
 
-| 能力 | 状态 |
-|---|---|
-| 无头 Chrome 打开抖音 + 扫码登录 + 登录态持久化 | ✅ |
-| 自主刷视频（stay / skip / stop），每轮有限额度 | ✅ |
-| 每日观看日报（Markdown，写入 memory/reports） | ✅ |
-| 私信自动回复（仅白名单联系人，身份绑定校验） | ✅ |
-| 自主分享视频卡片 + 附一句反思 | ✅ |
-| 看完视频**主动**给主人发感想（可调频率与条数） | ✅ |
-| 观看额度 / 请求额度可调 | ✅ |
-| 状态看板（网页 + PWA）+ WebView 套壳 APK | ✅ |
-| 余额 / 今日消耗 / 每条视频消耗（看板，余额 15 分钟刷新一次） | ✅（2026-12 新增） |
-| 自愈：聊天/视频标签页输入失活 → 自动重建；失败自动重试 | ✅（2026-12 新增） |
-| 自动评论（默认关闭，公开留言，需手动开启） | ⚠️ 可选 |
+**Web 看板（`/status`）**
+- 实时状态（长轮询 `/api/live`）：`在线 · 等待消息` / `在线 · 看到主人消息了` / `在线 · 正在回复` / 在线 · 看视频中 / 准备中 / 已关闭
+- 「现在在干嘛」+ 最近决定/反思
+- 今日请求 / 今日观看额度（进度条、剩余）
+- 最近对话（真实会话，含分享卡片）；最近动态
+- 余额 + 今日估算消耗 + 每条视频消耗
+- 一键启动 / 一键关闭（只有一个按钮：开着→关闭，关着→启动，启动中→「正在启动…」）
+- 页面自动更新（构建号比对，15 秒/回前台）
 
----
+**原生 App（`apk/`，版本 2.6）**
+- 同样的信息用原生控件呈现，直连 `127.0.0.1:3218`，不缓存旧页面
+- 实时：`/api/live` 长轮询；状态牌 / 数值变化会 Q 弹一下；卡片入场、按钮回弹、进度条动画
+- 界面：浅灰紫底 + 白卡片 + 玫瑰粉点缀；头像 + 「主人的小女仆」
+- 一键启动 / 一键关闭
 
-## 🔐 权限 / 账号 / 费用 一览
-
-| 需要的 | 说明 |
-|---|---|
-| Android 应用安装权限 | 装 APK 时要允许「未知来源」 |
-| 后台保活 | 建议给承载 Ubuntu 的 App 关闭电池优化；否则被系统杀进程后服务会停 |
-| 存储权限 | 二维码/APK/导出文件写到 `/sdcard/Download/` |
-| 网络 | 抖音网页版 + DeepSeek API + npm/jsDelivr/Google 下载 |
-| 抖音账号 | 能扫码登录；**强烈建议用小号**，自行评估自动化操作风险 |
-| DeepSeek API Key | 计费；观看/聊天/任务都消耗 token（作者实测约 100~120 次请求 ≈ ¥1） |
-| 可选：Shizuku / ADB | 只有用手机操控工具时才需要 |
-
-详见 [docs/03-权限清单.md](docs/03-权限清单.md)。
+编译、签名、安装步骤见 [docs/06-状态看板与APK.md](docs/06-状态看板与APK.md)。
 
 ---
 
-## 📁 文件清单
+## 🧰 常用操作
 
-- **运行时必需**：`app/`（Node 服务）、Chrome for Testing、浏览器 profile（`~/.dsh/douyin-browser/`，登录态）
-- **不能上传/分享**：`run-server.sh`（含 API Key）、`state/`、`~/.dsh/douyin-browser/`（cookies/登录态）、`*.log`、`*.jks`（签名密钥）、二维码截图
-- 详见 [docs/04-文件清单.md](docs/04-文件清单.md)
+```bash
+# 启动
+cd ~/dafeiyu-deploy/app && nohup ./run-server.sh > server.log 2>&1 &
+# 看日志
+tail -f server.log
+# 取当前 token（每次重启会变）
+node -e "fetch('http://127.0.0.1:3218/api/bootstrap').then(r=>r.json()).then(j=>console.log(j.token))"
+```
 
----
-
-## 📚 文档
-
-| 文档 | 内容 |
-|---|---|
-| [docs/01-环境与准备.md](docs/01-环境与准备.md) | 手机、Ubuntu、Node、Chrome for Testing 准备 |
-| [docs/02-部署步骤.md](docs/02-部署步骤.md) | 从拉代码到能自动刷视频的完整步骤 |
-| [docs/03-权限清单.md](docs/03-权限清单.md) | Android 权限、账号、费用、合规 |
-| [docs/04-文件清单.md](docs/04-文件清单.md) | 目录结构、敏感文件、备份 |
-| [docs/05-稳定性与自愈.md](docs/05-稳定性与自愈.md) | 标签页失活、失败重试、分享悬挂、token 刷新 |
-| [docs/06-状态看板与APK.md](docs/06-状态看板与APK.md) | PWA 看板 + WebView 套壳编译 |
-| [docs/07-踩坑记录.md](docs/07-踩坑记录.md) | 这一路上遇到的全部坑与解法 |
+- 所有 `/api/*` 请求需要请求头 `x-session-token: <token>`（除了 `/api/bootstrap`）。
+- 一键关/开：`POST /api/sleep` / `POST /api/wake`（body `{}`）
+- 停止服务：`pkill -f "node app.mjs"`（或控制台里停）
+- 查看状态：`/status` 页面，或 `/api/interactions/state`、`/api/watch/state`、`/api/video/status`
 
 ---
 
-## ⚠️ 免责声明
+## 🔐 安全与隐私提示
 
-- 本项目是个人学习/研究用的**非官方**部署方案，与抖音、DeepSeek 官方无关。
-- 自动化操作抖音可能违反其服务条款，存在**限流、封号**风险；请使用小号并自行评估。
-- 私信/分享/评论务必只对可信对象开启；本仓库代码默认只监听 `127.0.0.1`。
-- 请妥善保管 API Key、cookies、登录二维码与 `state/` 目录；仓库中已脱敏。
+- **不要提交**：`run-server.sh`（含 API Key）、`state/`（聊天/登录痕迹）、`*.log`、`*.jks`、登录二维码截图、个人头像原图到本仓库。
+- 登录态保存在 Chrome 专用 profile（默认 `~/.dsh/douyin-browser/cli-profile`）；丢了需要重新扫码。
+- 服务默认只监听 `127.0.0.1`；不要直接暴露到公网。
+- 本仓库同步时会把称呼脱敏（如「阳光的大肥鱼」→「大肥鱼」）。
 
-## 🙏 致谢
+---
 
-- 上游插件：[`LockyBee/dsh-douyin-agent`](https://github.com/LockyBee/dsh-douyin-agent)（MIT）
-- 浏览器内核：Chrome for Testing（linux-arm64）
-- 状态看板 / APK 套壳 / 手机端适配：本仓库
+## ⚠️ 已知限制
+
+- 仅支持 **Android（arm64）+ proot**；没有电脑端/Windows 适配。
+- 需要 DeepSeek API Key（模型默认 `deepseek-flash`）；费用自理。
+- 抖音网页版私信**没有语音发送入口**，目前只能发文字/图片/分享卡片；「让小鱼在私信里唱歌」无法直接实现。
+- 手机重启后，只有开启了系统「自启动」+ 安装过自启钩子才会自动上线。
+- 抖音页面的 UI/反爬随时可能变化；失效时需要更新选择器/逻辑。
+
+---
 
 ## 📄 License
 
-本仓库文档与自研文件采用 MIT；`app/` 目录保留了上游 MIT LICENSE 与 THIRD_PARTY_NOTICES，请一并遵守。
+- 本仓库的脚本、文档、APK 工程：MIT（见 [LICENSE](LICENSE)）。
+- `app/` 基于上游 [`LockyBee/dsh-douyin-agent`](https://github.com/LockyBee/dsh-douyin-agent)（MIT），原 LICENSE 与 THIRD_PARTY_NOTICES 一并保留（`app/LICENSE`、`app/THIRD_PARTY_NOTICES.md`）。
+
+---
+
+## 📚 文档导航
+
+1. [01 · 环境与准备](docs/01-环境与准备.md)
+2. [02 · 部署步骤](docs/02-部署步骤.md)
+3. [03 · 权限清单](docs/03-权限清单.md)
+4. [04 · 文件清单（逐文件作用）](docs/04-文件清单.md)
+5. [05 · 稳定性与自愈](docs/05-稳定性与自愈.md)
+6. [06 · 状态看板与 APK](docs/06-状态看板与APK.md)
+7. [07 · 踩坑记录](docs/07-踩坑记录.md)
+8. [08 · 接口与自检](docs/08-接口与自检.md)

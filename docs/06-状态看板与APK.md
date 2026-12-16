@@ -1,95 +1,178 @@
-# 06 · 状态看板（PWA）与 WebView 套壳 APK
+# 06 · 状态看板与原生 App
 
-## 1. 状态看板
+本仓库有两套“看状态”的客户端：**Web 看板**（`/status`，可当 PWA）和**原生 Android App**（`apk/`，当前 2.6）。
+它们都读同一个本机服务 `http://127.0.0.1:3218`。
 
-地址：`http://127.0.0.1:3218/status`（服务运行中即可访问）
+---
 
-- 每 5 秒轮询：`/api/watch/state`、`/api/chat/state`、`/api/interactions/state`、`/api/video/status`、`/api/usage`、`/api/state`
-- 卡片：现在在干嘛 / 今日请求 / 今日观看 / 最近一次观看决定 / 最近对话 / 最近动态
-- `x-session-token` 由 `/api/bootstrap` 自动获取；**服务重启后遇到 403 会自动重新取 token**
-- PWA：`manifest.webmanifest` + `sw.js` + `icon-192/512.png`
-  - 浏览器里点「＋ 添加到桌面」（`beforeinstallprompt`）或浏览器菜单「添加到主屏幕」
-  - Service Worker：`/status` 网络优先；图标/清单走缓存
-- 页面样式与脚本都在 `app/public/status.html`，可自行改
+## 1. Web 看板（`/status`）
 
-## 2. WebView 套壳 APK
+地址：`http://127.0.0.1:3218/status`
 
-```
-com.dafeiyu.status / 小鱼状态
-├── 一个 Activity + WebView，直接加载 http://127.0.0.1:3218/status
-├── 返回键 = WebView 后退
-├── deep blue 背景 #0b1020
-├── minSdk 24 / targetSdk 34
-└── 权限：仅 INTERNET（+ usesCleartextTraffic 以允许 http://127.0.0.1）
-```
+页面内容（自上而下）：
 
-- 工程文件在 `apk/`：
-  - `AndroidManifest.xml`：`INTERNET`、`android:usesCleartextTraffic="true"`、`Theme.DeviceDefault.NoActionBar`、label/icon
-  - `src/com/dafeiyu/status/MainActivity.java`：WebView 设置 JS、DomStorage、自动播放，`setWebViewClient`，`onBackPressed` 后退
-  - `res/`：**应用图标**（`ic_launcher.png`，各密度 mipmap）
-- 源码里没有硬编码敏感内容；应用名、URL 都可以改
+1. 顶部：头像 + 「大肥鱼」+「主人的小女仆」+ 状态牌（`在线 · 等待消息` 等）；
+2. 现在在干嘛（+ 最近一次决定的动作/理由/反思）；
+3. 今日请求 / 今日观看（进度条、剩余、允许/原因）；
+4. 最近对话（真实会话最近 8 条，含分享卡片，如 `🎬 转发了视频（@作者）`）；
+5. 余额（DeepSeek）+ 今日估算消耗 + 余额更新时间；
+6. 每条视频消耗（当天，按视频聚合 token/估算费用）；
+7. 最近一次观看决定；
+8. 最近动态（服务事件 + 私信事件）；
+9. 底部「更新于 HH:mm:ss」。
 
-### 编译步骤（在手机上也能做）
+交互：
+- **一键启动/关闭**：只显示一个按钮（开着→关闭；关着→启动；启动中→“正在启动…”）。
+- 状态实时刷新：`/api/live` 长轮询（服务器大约每 0.35 秒算一次 digest，变了立刻返回；连接最长 20 秒），页面拿到变化就刷新；
+- 兜底：全量刷新每 5 秒；「最近对话」独立每 5 秒（读取 DOM 会话较慢，不阻塞状态刷新）；
+- 自动更新：页面构建号（服务端注入 `<meta name="page-build">`）与 `/api/page-build` 比对，每 15 秒/回前台 → 有更新自动 `location.reload()`；
+- PWA：`manifest.webmanifest` + `sw.js`，浏览器「添加到主屏幕」。
 
-> 作者在 arm64 的 Ubuntu 上编译过；`aapt2` / `zipalign` 是 x86 可执行文件，用 `qemu-user-static` 跑。
+### 状态文案（来自 interaction-status.mjs）
 
-所需：
-- JDK（≥17，`javac` / `java` / `keytool`）
-- Android **build-tools 34.0.0**（含 `aapt2`、`d8.jar`、`apksigner.jar`、`zipalign`）
-- Android **platform 34**（`android.jar`）
-- 若用 arm64 主机：`qemu-user-static` + x86_64 的 glibc/libstdc++（可以从 Ubuntu 官方 pool 取 amd64 deb 解包，配 `-L` 给 qemu）
+| 状态 | 文案 |
+|---|---|
+| 在线空闲 | `在线 · 等待消息` |
+| 刚发现新消息 | `在线 · 看到主人消息了` |
+| 生成/发送回复 | `在线 · 正在回复` |
+| 看视频 | `在线 · 看视频中` / `在线 · 挑选视频` / `在线 · 分享中` |
+| 启动准备 | `准备中` / `正在准备回复通道` / `等待准备回复通道` |
+| 关闭 | `已关闭` / `离线 · 回复已关闭` |
 
-流程：
+> 页面逻辑：只有 `chat.starting` 或 presence=`preparing` 才显示“正在启动…”；`attention`（例如“等待准备回复通道”）不会误报启动中。
+
+---
+
+## 2. 原生 App（`apk/`，2.6）
+
+包名：`com.dafeiyu.status`　应用名：`小鱼状态`　版本：2.6（versionCode 9）
+
+### 2.1 特性
+
+- 没有 WebView：直接用 `HttpURLConnection` 请求本机 3218，**不受页面/JS 缓存影响**；
+- 首屏：头像 + 名字 + 状态牌；
+- 「现在在干嘛」卡：一句话状态 + 副文案 + **一键启动/一键关闭**；
+- 「今日」卡：**请求/观看两栏**（进度条、剩余、原因）；
+- 「最近对话」卡：最近 8 条（主人粉/小鱼蓝；分享卡片显示作者）；
+- 「余额」卡：余额、今日估算消耗、更新时间；
+- 底部「更新于 HH:mm:ss」；
+- 数据流：
+  1. `GET /api/bootstrap` 取 token（每次启动/403 时重取）；
+  2. `GET /api/interactions/state`、`/api/chat/state`、`/api/watch/state`、`/api/video/status`（快状态，先渲染）；
+  3. 再取 `/api/billing`、`/api/chat/recent`（慢数据，后渲染）；
+  4. 后台 `/api/live?since=<digest>` 长轮询，变化即触发一次快刷新；
+  5. 每 4 秒兜底刷新；
+- 状态判断与 Web 一致（`starting`/`chatReplying`/`chatSeeing`/`closedBySwitch` 等）；
+- 动画（Q 弹）：卡片依次滑入淡入；`pill/doing/数字` 变化时弹一下（Overshoot）；按钮按压回弹；聊天新行动入；进度条 420ms 平滑滑动；
+- 配色：浅灰紫底 + 白卡片 + 玫瑰粉点缀（`#E86A9A`），柔和、不花哨。
+
+### 2.2 编译前提
+
+- JDK ≥ 17（`javac` / `java` / `keytool`）
+- Android platform 34（`android.jar`）
+- build-tools 34：`aapt2`、`d8.jar`、`apksigner.jar`、`zipalign`
+- 在 arm64 手机上：`aapt2`/`zipalign` 是 x86 文件 → 用 `qemu-user-static` 包装（见 docs/01）。
+
+### 2.3 构建命令（可在手机上跑）
+
+在 `apk/` 目录里执行（`ANDROID_JAR` 按你的路径改）：
 
 ```bash
-# 1. 编资源与清单
-aapt2 compile --dir res -o build/compiled/
-aapt2 link -o build/base.apk -I $ANDROID_JAR --manifest AndroidManifest.xml \
-  build/compiled/*.flat --min-sdk-version 24 --target-sdk-version 34
+export ANDROID_JAR=/path/to/android-34/android.jar
 
-# 2. 编译 Java → dex
-javac -source 8 -target 8 -Xlint:-options -bootclasspath $ANDROID_JAR \
-  -d out src/com/dafeiyu/status/MainActivity.java
+# 1) 编译资源（res → .flat）
+rm -rf build/compiled build/dex gen out
+mkdir -p build/compiled
+./aapt2 compile --dir res -o build/compiled/
+
+# 2) 链接资源与清单，并生成 R.java（!! 一定要 --java，否则引用 R.drawable 会编译不过）
+./aapt2 link -o build/base.apk -I "$ANDROID_JAR" --manifest AndroidManifest.xml \
+  --java gen --min-sdk-version 24 --target-sdk-version 34 build/compiled/*.flat
+
+# 3) 编译 Java（R.java + MainActivity.java）
+mkdir -p out
+javac -source 8 -target 8 -Xlint:-options -bootclasspath "$ANDROID_JAR" \
+  -d out gen/com/dafeiyu/status/R.java src/com/dafeiyu/status/MainActivity.java
+
+# 4) dex
 mkdir -p build/dex
-java -cp build-tools/lib/d8.jar com.android.tools.r8.D8 --release \
-  --lib $ANDROID_JAR --output build/dex out/com/dafeiyu/status/*.class
+java -cp /path/to/build-tools/lib/d8.jar com.android.tools.r8.D8 --release \
+  --lib "$ANDROID_JAR" --output build/dex $(find out -name '*.class')
 
-# 3. 打进 classes.dex（zip 追加到 APK 根目录）
-python3 - <<'EOF'
+# 5) 打进 APK 根目录
+python3 - <<'PY'
 import zipfile, shutil
 shutil.copy('build/base.apk', 'build/unsigned.apk')
 with zipfile.ZipFile('build/unsigned.apk', 'a', zipfile.ZIP_DEFLATED) as z:
     z.write('build/dex/classes.dex', 'classes.dex')
-EOF
+PY
 
-# 4. 对齐 + 签名
-zipalign -f 4 build/unsigned.apk build/aligned.apk
-keytool -genkeypair -keystore fish.jks -alias fish -keyalg RSA -keysize 2048 \
-  -validity 10000 -storepass 你的口令 -keypass 你的口令 -dname "CN=Fish Status"
-java -jar build-tools/lib/apksigner.jar sign --ks fish.jks --ks-pass pass:你的口令 \
-  --key-pass pass:你的口令 --out app.apk build/aligned.apk
-java -jar build-tools/lib/apksigner.jar verify --print-certs app.apk
+# 6) 对齐 + 签名（同一个 keystore 才能覆盖安装）
+./zipalign -f 4 build/unsigned.apk build/aligned.apk
+java -jar /path/to/build-tools/lib/apksigner.jar sign \
+  --ks fish.jks --ks-pass pass:你的口令 --key-pass pass:你的口令 \
+  --out out/小鱼状态.apk build/aligned.apk
+java -jar /path/to/build-tools/lib/apksigner.jar verify --print-certs out/小鱼状态.apk
 ```
 
-- **v2/v3 签名** (apksigner 默认) —— Android 11+ 需要
-- 编完把 APK 拷到 `/sdcard/Download/DSH-Go/` 用文件管理器安装（允许未知来源）
-- **不要**把 keystore 提交到仓库；换签名要重新安装
+> 注意：`aapt2 link` 的参数是 `--min-sdk-version`，**不是** `--min-sdk-24`（写错会打印帮助并失败）。
 
-### 关于图标
+### 2.4 签名与升级
 
-套壳默认用一个蓝色小鱼图标（`res/mipmap-*/ic_launcher.png`）。想做「头像图标」：把自己的头像缩成
-72/96/144/192 四档，覆盖这四个文件再重新编译即可（PWA 的图标是 `app/public/icon-*.png`）。
+- 本工程用同一个 keystore（**`fish.jks`，不要提交到仓库**）签名；
+- 版本升级：改 `AndroidManifest.xml` 的 `versionCode`（+1）与 `versionName`，重新编译即可覆盖安装；
+- 如果换了签名：必须先卸载旧 App 再装（否则安装失败）；
+- 编译产物放 `/sdcard/Download/DSH-Go/`，用文件管理点开安装（允许未知来源）。
 
+### 2.5 图标 / 头像
 
-## 3. 余额与每条视频消耗（看板新增）
+- `res/drawable/avatar.png`：顶部圆形头像（白边 + 粉环）；来源是抖音账号头像（圆裁）；
+- `res/mipmap-*/ic_launcher.png`：图标（浅粉白底 + 头像 + 玫瑰环）；
+- 想换头像：替换 `avatar-big.jpg` 后按相同方式裁圆；或者直接改 `avatar.png`；
+- 构建工具：`PIL`（Python）。
 
-看板新增两张卡片，数据来自 `GET /api/billing`：
+### 2.6 版本历史
 
-| 卡片 | 内容 | 数据来源 / 更新 |
-|---|---|---|
-| **余额 · 每 15 分钟更新** | DeepSeek 账户余额（¥）、今日估算消耗、余额实际变化、更新时间 | `https://api.deepseek.com/user/balance`；服务端每 15 分钟刷新一次，历史存 `state/balance-history.json` |
-| **每条视频消耗（今天）** | 每条视频：决策次数 / tokens / ≈¥（估算） | 观看决策的 `usage` 按当前视频归因，存 `state/video-costs.json`，每 5 秒同步一次 |
+| 版本 | 要点 |
+|---|---|
+| 1.0/1.1 | WebView 套壳（旧方案，已弃用） |
+| 2.0 | 原生实现（直连接口 + 长轮询） |
+| 2.1 | 两段式刷新（状态先行） |
+| 2.2 | 女仆风美术（后来降调） |
+| 2.3 | 修“等待准备回复通道”误显示“正在启动”；余额时间/空对话 |
+| 2.4 | 美术降调（浅灰白+玫瑰粉，不花哨） |
+| 2.5 | Q 弹动画与点缀恢复 |
+| 2.6 | 分组式简洁看板（节标题在卡外、额度合并双栏） |
 
-- 估算单价：prompt ¥2/百万、缓存命中 ¥0.2/百万、completion ¥3/百万（`app/billing.mjs` 的 `BILLING_PRICES`）。
-- “余额实际变化”从**服务当天第一次采样余额**起算（看板会标出起算时间）；今天更早的消耗看“今日估算消耗”。
-- 页面每 5 秒轮询 `/api/billing`，但余额本身 15 分钟内走缓存，不会狂打余额接口。
+---
+
+## 3. Web 看板用到的接口
+
+| 接口 | 作用 |
+|---|---|
+| `GET /api/bootstrap` | 取 token（无需鉴权） |
+| `GET /api/interactions/state` | presence（状态）+ policy + rows（在线核心） |
+| `GET /api/chat/state` | 私信运行状态、联系人 pending、事件 |
+| `GET /api/chat/recent` | 真实会话最近消息（8 秒→4 秒缓存） |
+| `GET /api/watch/state` | 观看状态、当前作品、lastDecision |
+| `GET /api/watch/schedule` | 调度状态 |
+| `GET /api/video/status` | 今日请求/分钟额度、是否允许 |
+| `GET /api/usage` | 用量快照 |
+| `GET /api/state?since=0` | 主服务事件 |
+| `GET /api/billing` | 余额/今日消耗/每视频消耗 |
+| `GET /api/live?since=<digest>` | 长轮询：状态变化（返回 `{digest, changed}`） |
+| `GET /api/page-build` | 页面构建号（自动更新判断） |
+| `POST /api/wake` / `POST /api/sleep` | 一键开 / 一键关 |
+| `GET /status` | 看板页面本身 |
+
+完整 API 见 [docs/08-接口与自检.md](08-接口与自检.md)。
+
+---
+
+## 4. 旧方案（WebView 套壳）为什么弃用
+
+- WebView 会缓存旧 HTML/JS；服务端改了页面但已打开的 WebView 还是旧代码（“必须关一次 App 才生效”）；
+- 旧方案只有一个 WebView + URL，没有实时刷新与状态判断；
+- 现改为原生 App：直连接口、长轮询实时刷新、状态机完整、有本地动画。
+
+> 若要继续用 Web 看板：可直接用浏览器打开 `http://127.0.0.1:3218/status`，或添加到主屏幕（PWA）。
