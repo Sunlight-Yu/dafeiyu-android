@@ -34,6 +34,8 @@ import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
 import java.util.Date;
 import java.util.Locale;
 import java.util.TimeZone;
@@ -50,6 +52,7 @@ public class MainActivity extends Activity {
     private TextView pill, doing, doingSub, req, reqSub, min, minSub, balance, balanceSub;
     private LinearLayout chatBox;
     private ProgressBar reqBar, minBar;
+    private TextView decision, decisionSub, videoList, eventList;
     private Button wake, sleep;
     private String token = "";
     private volatile String digest = "";
@@ -62,7 +65,7 @@ public class MainActivity extends Activity {
     private String lastPill = "", lastDoing = "", lastDoingSub = "", lastReq = "", lastMin = "", lastBal = "";
     private final Handler ui = new Handler(Looper.getMainLooper());
 
-    private static class Snap { JSONObject inter, chat, watch, video, bill, recent; }
+    private static class Snap { JSONObject inter, chat, watch, video, bill, recent, state; }
 
     private int dp(int v) { return (int) TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v, getResources().getDisplayMetrics()); }
     private GradientDrawable roundBg(int color, int radius, int strokeColor) {
@@ -260,6 +263,32 @@ public class MainActivity extends Activity {
         root.addView(billCard, lp(6, 10));
         entrance.add(billCard);
 
+        addSection(root, "每条视频消耗（今天）");
+        LinearLayout videoCard = card();
+        videoList = tv("今天还没有观看记录", 12.5f, TEXT);
+        videoList.setLineSpacing(dp(4), 1f);
+        videoCard.addView(videoList);
+        root.addView(videoCard, lp(6, 12));
+        entrance.add(videoCard);
+
+        addSection(root, "最近一次观看决定");
+        LinearLayout decisionCard = card();
+        decision = tv("还没有观看记录", 18, TEXT);
+        decision.setTypeface(Typeface.DEFAULT_BOLD);
+        decisionCard.addView(decision);
+        decisionSub = tv("", 12.5f, SUB);
+        decisionCard.addView(decisionSub, lp(5, 0));
+        root.addView(decisionCard, lp(6, 12));
+        entrance.add(decisionCard);
+
+        addSection(root, "最近动态");
+        LinearLayout eventCard = card();
+        eventList = tv("暂无动态", 12.5f, TEXT);
+        eventList.setLineSpacing(dp(4), 1f);
+        eventCard.addView(eventList);
+        root.addView(eventCard, lp(6, 12));
+        entrance.add(eventCard);
+
         updated = tv("更新于 --:--:--", 11, 0xFFB2A9C0);
         updated.setGravity(Gravity.CENTER);
         root.addView(updated, lp(14, 0));
@@ -321,6 +350,7 @@ public class MainActivity extends Activity {
             if (s.watch == null) s.watch = old.watch;
             if (s.video == null) s.video = old.video;
             s.bill = old.bill; s.recent = old.recent;
+            s.state = old.state;
         }
         Snap cur = s;
         if (quickOk || old == null) snap = cur;
@@ -328,9 +358,12 @@ public class MainActivity extends Activity {
         try {
             JSONObject b = new JSONObject(api("/api/billing", "GET", null, 20000));
             JSONObject r = new JSONObject(api("/api/chat/recent", "GET", null, 20000));
+            JSONObject st = null;
+            try { st = new JSONObject(api("/api/state?since=0", "GET", null, 15000)); } catch (Exception ignore) { }
             Snap n = new Snap();
             Snap base = snap != null ? snap : cur;
             n.inter = base.inter; n.chat = base.chat; n.watch = base.watch; n.video = base.video; n.bill = b; n.recent = r;
+            n.state = st != null ? st : base.state;
             snap = n;
         } catch (Exception e) { /* 慢数据失败不影响状态显示 */ }
         ui.post(new Runnable() { public void run() { render(); } });
@@ -396,6 +429,11 @@ public class MainActivity extends Activity {
                 String action = dec.optString("action", "");
                 dsub = (action.isEmpty() ? "" : "刚判断：" + action + " — ") + dec.optString("reason", "");
             }
+            JSONObject cv = watch.optJSONObject("currentVideo");
+            if (cv != null) {
+                String ct = cv.optString("title", "");
+                if (!ct.isEmpty()) dsub = (dsub.isEmpty() ? "" : dsub + "\n") + "正在看：" + (ct.length() > 44 ? ct.substring(0, 44) + "…" : ct);
+            }
         } else if (chatReplying) { d = "正在回复…"; dsub = "在线 · 正在回复"; }
         else if (chatSeeing) { d = "看到主人消息了"; dsub = "在线 · 看到主人消息了"; }
         else if (chatOnline) { d = "在线聊天 · 等主人发消息"; dsub = plabel; }
@@ -439,12 +477,79 @@ public class MainActivity extends Activity {
             balance.setText("¥" + bal.optString("totalBalance", "-"));
             StringBuilder sb = new StringBuilder();
             if (bill.has("todayUsage")) sb.append("今日估算消耗 ¥").append(String.format(Locale.US, "%.2f", bill.optDouble("costToday", 0)));
+            if (bill.has("todaySpent")) {
+                sb.append(sb.length() > 0 ? " · " : "").append("余额实际变化 ¥").append(String.format(Locale.US, "%.2f", bill.optDouble("todaySpent", 0)));
+                if (bill.has("todayBaselineAt")) sb.append("（自 ").append(hhmm(String.valueOf(bill.optLong("todayBaselineAt", 0)))).append(" 起）");
+            }
             String fetched = bill.optString("fetchedAt", "");
             if (!fetched.isEmpty()) sb.append(sb.length() > 0 ? " · " : "").append("余额更新于 ").append(hhmm(fetched));
             balanceSub.setText(sb.toString());
         } else {
             balance.setText("¥-");
             balanceSub.setText(bill.optString("lastError", "还没有余额数据"));
+        }
+
+        // 最近一次观看决定（含反思）
+        JSONObject lastDec = watch.optJSONObject("lastDecision");
+        String lastErr = watch.optString("lastError", "");
+        if (lastDec != null && !lastDec.optString("action", "").isEmpty()) {
+            decision.setText(lastDec.optString("action") + " — " + lastDec.optString("reason", ""));
+            StringBuilder dsb = new StringBuilder();
+            if (!lastErr.isEmpty()) dsb.append("上次错误：").append(lastErr);
+            String refl = lastDec.optString("reflection", "");
+            if (!refl.isEmpty()) dsb.append(dsb.length() > 0 ? " ｜ " : "").append("反思：").append(refl);
+            decisionSub.setText(dsb.toString());
+        } else {
+            decision.setText(lastErr.isEmpty() ? "还没有观看记录" : "最近失败");
+            decisionSub.setText(lastErr);
+        }
+
+        // 每条视频消耗（今天）
+        JSONArray videos = bill.optJSONArray("videos");
+        if (videos != null && videos.length() > 0) {
+            StringBuilder vb = new StringBuilder();
+            for (int i = 0; i < Math.min(8, videos.length()); i++) {
+                JSONObject v = videos.optJSONObject(i);
+                if (v == null) continue;
+                if (vb.length() > 0) vb.append("\n");
+                String title = v.optString("title", v.optString("id", "未知作品"));
+                if (title.length() > 28) title = title.substring(0, 28) + "…";
+                long total = v.optLong("totalTokens", 0);
+                String tok = total >= 1000 ? String.format(Locale.US, "%.1fk", total / 1000.0) : String.valueOf(total);
+                String cost = v.has("estimatedCost") ? String.format(Locale.US, " · ≈¥%.3f", v.optDouble("estimatedCost", 0)) : "";
+                vb.append(v.optInt("decisions", 0)).append(" 次  ").append(title).append(" · ").append(tok).append(" tok").append(cost);
+            }
+            videoList.setText(vb.toString());
+        } else {
+            videoList.setText("今天还没有观看记录");
+        }
+
+        // 最近动态（主服务 + 私信事件合并，按时间倒序）
+        ArrayList<String[]> all = new ArrayList<String[]>();
+        JSONArray mainEvents = s.state != null ? s.state.optJSONArray("events") : null;
+        JSONArray chatEvents = chat.optJSONArray("events");
+        if (mainEvents != null) for (int i = mainEvents.length() - 1; i >= 0; i--) {
+            JSONObject e = mainEvents.optJSONObject(i); if (e == null) continue;
+            all.add(new String[]{e.optString("at", ""), e.optString("type", ""), e.optString("message", "")});
+        }
+        if (chatEvents != null) for (int i = chatEvents.length() - 1; i >= 0; i--) {
+            JSONObject e = chatEvents.optJSONObject(i); if (e == null) continue;
+            all.add(new String[]{e.optString("at", ""), e.optString("type", ""), e.optString("message", "")});
+        }
+        Collections.sort(all, new Comparator<String[]>() { public int compare(String[] a, String[] b) { return b[0].compareTo(a[0]); } });
+        if (!all.isEmpty()) {
+            StringBuilder eb = new StringBuilder();
+            for (int i = 0; i < Math.min(8, all.size()); i++) {
+                String[] e = all.get(i);
+                String t = e[0].contains("T") ? hhmm(e[0]) : e[0];
+                String msg = e[2].length() > 80 ? e[2].substring(0, 80) + "…" : e[2];
+                if (eb.length() > 0) eb.append("\n");
+                eb.append(t).append("  ").append(e[1]);
+                if (!msg.isEmpty()) eb.append(" · ").append(msg);
+            }
+            eventList.setText(eb.toString());
+        } else {
+            eventList.setText("暂无动态");
         }
 
         renderChat(recent);
