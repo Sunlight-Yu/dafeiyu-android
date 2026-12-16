@@ -1,4 +1,5 @@
 const pendingPhases = new Set(['reading', 'observing', 'model', 'sending', 'outbound-wait', 'recovering']);
+const replyClosingEvents = new Set(['reply.sent', 'message.handled_by_user', 'reply.handled_by_user', 'reply.generation_deferred', 'reply.sticker_unavailable', 'reply.superseded', 'message.media_skipped', 'message.unsupported', 'message.page_closed', 'message.snapshot_changed', 'delivery.uncertain']);
 const timeOf = value => typeof value === 'number' ? value : Date.parse(value);
 const countOf = value => Number.isSafeInteger(value) && value >= 0 ? value : 0;
 const automaticCount = item => countOf(item?.recovery?.autoPendingCount) + countOf(item?.recovery?.autoRetryCount);
@@ -34,6 +35,19 @@ export function interactionPresence({chat={},share={},watch={},modelReady=false,
   const identityPaused = contacts.some(item => item.status === 'paused' && actionable(item));
   const deliveryUncertain = contacts.filter(item => item.status === 'delivery-uncertain' && (actionable(item) || !automaticCount(item))).length;
   const replyError = Boolean(friend?.lastError || friend?.status === 'blocked');
+  // pending 阶段没被快照带出时，用最近一条“收到消息/关闭事件”兜底判断是否正在回复；事件一闭合立刻回到空闲，不加任何延迟。
+  let awaitingReplyByEvent = false;
+  try {
+    const selectedIds = new Set(selected.map(item => item.id));
+    let latestType = null, latestAt = 0;
+    for (const event of Array.isArray(chat.events) ? chat.events : []) {
+      if (!event || !['message.received'].includes(event.type) && !replyClosingEvents.has(event.type)) continue;
+      if (event.recipientId && selectedIds.size && !selectedIds.has(event.recipientId)) continue;
+      const at = timeOf(event.at); if (!Number.isFinite(at) || at < latestAt) continue;
+      latestAt = at; latestType = event.type;
+    }
+    awaitingReplyByEvent = latestType === 'message.received' && now - latestAt <= 60_000 && now - latestAt >= -1000;
+  } catch {}
   const review = { active:identityPaused || deliveryUncertain>0 || replyError || shareNeedsReview,
     manualCount:pendingManualCount,autoPendingCount,autoRetryCount,shareReviewCount,identityPaused,deliveryUncertain,replyError,
     label:[identityPaused?'有会话身份或许可未就绪':'',deliveryUncertain?'有发送结果暂未确认':'',replyError?'回复服务异常':'',shareNeedsReview?'有分享收据待核对':''].filter(Boolean).join('、'),
@@ -66,6 +80,7 @@ export function interactionPresence({chat={},share={},watch={},modelReady=false,
     if (seeing && !generating && !hasAutomatic) return result('seeing', true, '在线 · 看到主人消息了', '已收到主人消息，正在查看。');
     if (hasAutomatic || pending.length || countOf(chat.recovery?.recoverableCount)>0) return result('replying',true,'在线 · 正在回复','正在处理许可会话的消息。');
     if (sharingActive(share)) return result('sharing',true,'在线 · 分享中','正在向许可会话分享当前作品，好友新消息仍会继续检查。');
+    if (awaitingReplyByEvent) return result('replying',true,'在线 · 正在回复','刚收到主人消息，正在处理回复。');
     return result('online',true,'在线 · 空闲','等主人发消息，等会儿再刷视频。');
   })();
   let overall = reply;
