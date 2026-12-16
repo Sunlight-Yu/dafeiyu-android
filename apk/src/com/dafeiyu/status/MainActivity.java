@@ -1,5 +1,6 @@
 package com.dafeiyu.status;
 
+import android.animation.ObjectAnimator;
 import android.app.Activity;
 import android.content.res.ColorStateList;
 import android.graphics.Color;
@@ -10,7 +11,10 @@ import android.os.Handler;
 import android.os.Looper;
 import android.util.TypedValue;
 import android.view.Gravity;
+import android.view.MotionEvent;
 import android.view.View;
+import android.view.animation.DecelerateInterpolator;
+import android.view.animation.OvershootInterpolator;
 import android.widget.Button;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
@@ -29,6 +33,7 @@ import java.net.URL;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.text.SimpleDateFormat;
+import java.util.ArrayList;
 import java.util.Date;
 import java.util.Locale;
 import java.util.TimeZone;
@@ -52,6 +57,9 @@ public class MainActivity extends Activity {
     private volatile Snap snap;
     private volatile String lastError = "";
     private String lastChatKey = null;
+    private final ArrayList<View> entrance = new ArrayList<View>();
+    private TextView updated;
+    private String lastPill = "", lastDoing = "", lastDoingSub = "", lastReq = "", lastMin = "", lastBal = "";
     private final Handler ui = new Handler(Looper.getMainLooper());
 
     private static class Snap { JSONObject inter, chat, watch, video, bill, recent; }
@@ -74,10 +82,46 @@ public class MainActivity extends Activity {
         c.setElevation(dp(2));
         return c;
     }
-    private TextView section(String text) {
+    private LinearLayout section(String text) {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        View dot = new View(this);
+        GradientDrawable d = new GradientDrawable();
+        d.setColor(0xFFE88FB2);
+        d.setCornerRadius(dp(2));
+        dot.setBackground(d);
+        row.addView(dot, new LinearLayout.LayoutParams(dp(4), dp(13)));
         TextView t = tv(text, 12.5f, 0xFFB75A93);
         t.setTypeface(Typeface.DEFAULT_BOLD);
-        return t;
+        LinearLayout.LayoutParams tl = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        tl.leftMargin = dp(7);
+        row.addView(t, tl);
+        return row;
+    }
+    private void pop(View v) {
+        if (v == null) return;
+        v.setScaleX(0.9f); v.setScaleY(0.9f);
+        v.animate().scaleX(1f).scaleY(1f).setDuration(300).setInterpolator(new OvershootInterpolator(2.6f)).start();
+    }
+    private void appear(View v, int delay) {
+        v.setAlpha(0f); v.setTranslationY(dp(14));
+        v.animate().alpha(1f).translationY(0f).setStartDelay(delay).setDuration(340).setInterpolator(new DecelerateInterpolator()).start();
+    }
+    private void bouncePress(final View b) {
+        b.setOnTouchListener(new View.OnTouchListener() {
+            public boolean onTouch(View v, MotionEvent e) {
+                if (e.getAction() == MotionEvent.ACTION_DOWN) { v.animate().scaleX(0.95f).scaleY(0.95f).setDuration(80).start(); }
+                else if (e.getAction() == MotionEvent.ACTION_UP || e.getAction() == MotionEvent.ACTION_CANCEL) { v.animate().scaleX(1f).scaleY(1f).setDuration(320).setInterpolator(new OvershootInterpolator(3f)).start(); }
+                return false;
+            }
+        });
+    }
+    private void animateProgress(final ProgressBar bar, final int value) {
+        ObjectAnimator anim = ObjectAnimator.ofInt(bar, "progress", value);
+        anim.setDuration(420);
+        anim.setInterpolator(new DecelerateInterpolator());
+        anim.start();
     }
 
     @Override protected void onCreate(Bundle savedInstanceState) {
@@ -115,7 +159,14 @@ public class MainActivity extends Activity {
         pill.setPadding(dp(10), dp(5), dp(10), dp(5));
         pill.setBackground(roundBg(GREY_BG, 99, 0));
         header.addView(pill);
-        root.addView(header, lp(0, 8));
+        GradientDrawable hb = new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, new int[]{0xFFFFF3F9, 0xFFF2EEFC});
+        hb.setCornerRadius(dp(22));
+        hb.setStroke(dp(1), 0xFFF4E7F0);
+        header.setBackground(hb);
+        header.setPadding(dp(12), dp(10), dp(12), dp(10));
+        header.setElevation(dp(1));
+        root.addView(header, lp(0, 10));
+        entrance.add(header);
 
 
         // 现在在干嘛
@@ -137,6 +188,7 @@ public class MainActivity extends Activity {
         wake.setBackground(wg);
         wake.setElevation(dp(2));
         wake.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { toggle("/api/wake", "启动中…"); } });
+        bouncePress(wake);
         now.addView(wake, lp(12, 0));
         sleep = new Button(this);
         sleep.setText("一键关闭");
@@ -145,8 +197,10 @@ public class MainActivity extends Activity {
         sleep.setTextColor(0xFFB2576E);
         sleep.setBackground(roundBg(0xFFF7EEF3, 16, 0xFFEADCE5));
         sleep.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { toggle("/api/sleep", "关闭中…"); } });
+        bouncePress(sleep);
         now.addView(sleep, lp(9, 0));
         root.addView(now, lp(0, 12));
+        entrance.add(now);
 
         // 今日请求 / 今日观看
         LinearLayout row = new LinearLayout(this);
@@ -157,7 +211,7 @@ public class MainActivity extends Activity {
         reqCard.addView(req, lp(6, 0));
         reqBar = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
         reqBar.setMax(100);
-        reqBar.setProgressTintList(ColorStateList.valueOf(0xFFE8A0BC));
+        reqBar.setProgressDrawable(getDrawable(R.drawable.progress_pink));
         reqBar.setLayoutParams(new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(8)));
         reqBar.setPadding(0, 0, 0, 0);
         reqCard.addView(reqBar, lp(8, 0));
@@ -172,7 +226,7 @@ public class MainActivity extends Activity {
         minCard.addView(min, lp(6, 0));
         minBar = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
         minBar.setMax(100);
-        minBar.setProgressTintList(ColorStateList.valueOf(0xFFA9A7E2));
+        minBar.setProgressDrawable(getDrawable(R.drawable.progress_lav));
         minBar.setLayoutParams(new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(8)));
         minBar.setPadding(0, 0, 0, 0);
         minCard.addView(minBar, lp(8, 0));
@@ -182,6 +236,7 @@ public class MainActivity extends Activity {
         lpm.leftMargin = dp(5);
         row.addView(minCard, lpm);
         root.addView(row, lp(0, 12));
+        entrance.add(row);
 
         // 最近对话
         LinearLayout chatCard = card();
@@ -190,6 +245,7 @@ public class MainActivity extends Activity {
         chatBox.setOrientation(LinearLayout.VERTICAL);
         chatCard.addView(chatBox, lp(7, 0));
         root.addView(chatCard, lp(0, 12));
+        entrance.add(chatCard);
 
         // 余额
         LinearLayout billCard = card();
@@ -200,9 +256,15 @@ public class MainActivity extends Activity {
         balanceSub = tv("", 11.5f, SUB);
         billCard.addView(balanceSub, lp(5, 0));
         root.addView(billCard, lp(0, 12));
+        entrance.add(billCard);
 
+
+        updated = tv("更新于 --:--:--", 11, 0xFFB2A9C0);
+        updated.setGravity(Gravity.CENTER);
+        root.addView(updated, lp(6, 0));
 
         setContentView(scroll);
+        for (int i = 0; i < entrance.size(); i++) appear(entrance.get(i), i * 70);
     }
 
     private void startThreads() {
@@ -361,11 +423,11 @@ public class MainActivity extends Activity {
         int rlimit = daily != null ? daily.optInt("requestLimit", 0) : 0;
         req.setText(rlimit > 0 ? requests + " / " + rlimit : String.valueOf(requests));
         reqSub.setText(rlimit > 0 ? "剩 " + (daily != null ? daily.optInt("remainingRequests", 0) : 0) + " 次" : "不限");
-        reqBar.setProgress(rlimit > 0 ? (int) Math.min(100, Math.round(requests * 100.0 / rlimit)) : 0);
+        animateProgress(reqBar, rlimit > 0 ? (int) Math.min(100, Math.round(requests * 100.0 / rlimit)) : 0);
         double usedMin = daily != null ? daily.optDouble("usedSeconds", 0) / 60.0 : 0;
         int limitMin = daily != null ? daily.optInt("timeLimitMinutes", 0) : 0;
         min.setText(String.format(Locale.US, "%.1f / %d 分", usedMin, limitMin));
-        minBar.setProgress(limitMin > 0 ? (int) Math.min(100, Math.round(usedMin * 100.0 / limitMin)) : 0);
+        animateProgress(minBar, limitMin > 0 ? (int) Math.min(100, Math.round(usedMin * 100.0 / limitMin)) : 0);
         boolean allowed = video.optBoolean("allowed", false);
         String vreason = video.optString("reason", "");
         minSub.setText(allowed ? "可观看" : vreason);
@@ -385,6 +447,22 @@ public class MainActivity extends Activity {
         }
 
         renderChat(recent);
+
+        String nowText = new SimpleDateFormat("HH:mm:ss", Locale.US).format(new Date());
+        String ut = "更新于 " + nowText;
+        if (!ut.equals(updated.getText().toString())) updated.setText(ut);
+        String curPill = pill.getText().toString();
+        if (!curPill.equals(lastPill)) { lastPill = curPill; pop(pill); }
+        String curDoing = doing.getText().toString();
+        if (!curDoing.equals(lastDoing)) { lastDoing = curDoing; pop(doing); }
+        String curDoingSub = doingSub.getText().toString();
+        if (!curDoingSub.equals(lastDoingSub)) { lastDoingSub = curDoingSub; pop(doingSub); }
+        String curReq = req.getText().toString();
+        if (!curReq.equals(lastReq)) { lastReq = curReq; pop(req); }
+        String curMin = min.getText().toString();
+        if (!curMin.equals(lastMin)) { lastMin = curMin; pop(min); }
+        String curBal = balance.getText().toString();
+        if (!curBal.equals(lastBal)) { lastBal = curBal; pop(balance); }
     }
 
     private void setPill(String text, int bg, int fg) {
@@ -429,7 +507,10 @@ public class MainActivity extends Activity {
             line.addView(body, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
             if (!first) line.setPadding(0, dp(6), 0, 0);
             first = false;
+            line.setAlpha(0f);
+            line.setTranslationY(dp(6));
             chatBox.addView(line);
+            line.animate().alpha(1f).translationY(0f).setDuration(260).setInterpolator(new DecelerateInterpolator()).start();
         }
     }
 
