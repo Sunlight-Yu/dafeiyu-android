@@ -16,6 +16,7 @@ import { TaskLimits } from './task-limits.mjs';
 import { SparkService } from './spark-service.mjs';
 import { AutonomousComments } from './autonomous-comments.mjs';
 import { UsageLedger } from './usage-ledger.mjs';
+import { BillingService } from './billing.mjs';
 import { WatchOptions } from './watch-options.mjs';
 import { DiagnosticsService } from './diagnostics.mjs';
 import { DailyReport } from './daily-report.mjs';
@@ -102,6 +103,7 @@ export function createApiServer({ controller, config, personaMemory, watchServic
   if (staticRoot !== undefined && (typeof staticRoot !== 'string' || !path.isAbsolute(staticRoot))) throw new Error('静态资源目录必须是绝对路径。');
   const stateDir = videoLimits?.stateDir ?? resolveRuntimePaths().stateDir;
   const usageLedger = new UsageLedger({ stateDir }), optionsService = watchService?.optionsService || new WatchOptions({ stateDir });
+  const billingService = new BillingService({ apiKey: config.apiKey, stateDir, watchService, usageLedger });
   agent.usageLedger = usageLedger;
   for (const service of [chatService, sparkService]) if (service?.agent) { service.agent.usageLedger = usageLedger; service.agent.source = 'api'; }
   watchSchedule ??= new ScheduledWatch({ stateDir, source: 'api', getVideoLimits: async () => videoLimits, getWatchState: async () => watchService?.state(), recoverRound: async () => watchService?.recoverExitedRun?.(), stopWatch: async () => watchService?.stop({explicit:true}), startRound: async ({signal}) => { signal.throwIfAborted(); return watchService.start({startSession:true},{explicit:true}); } });
@@ -167,6 +169,7 @@ export function createApiServer({ controller, config, personaMemory, watchServic
       if (url.pathname === '/api/interactions/state' && request.method === 'GET') return reply(response, 200, interactionSnapshot());
       if (url.pathname === '/api/interactions/configure' && request.method === 'POST') { await friendInteractions.configure(await readJson(request),{explicit:true}); return reply(response,200,interactionSnapshot()); }
       if (url.pathname === '/api/usage' && request.method === 'GET') return reply(response, 200, usageSnapshot());
+      if (url.pathname === '/api/billing' && request.method === 'GET') return reply(response, 200, await billingService.state());
       if (url.pathname === '/api/diagnostics' && request.method === 'POST') { const body = await readJson(request); if (Object.keys(body).length) return reply(response, 400, { error: '自检不接收参数。' }); return reply(response, 200, await diagnostics.run()); }
       if (url.pathname === '/api/diagnostics/repair' && request.method === 'POST') return reply(response, 200, await diagnostics.repair(await readJson(request)));
       if (url.pathname === '/api/watch/options') {
@@ -484,6 +487,7 @@ export function createApiServer({ controller, config, personaMemory, watchServic
   server.watchSchedule = watchSchedule;
   server.friendInteractions = friendInteractions;
   server.noteSender = noteSender;
+  server.billingService = billingService;
   server.stop = () => stopPromise ??= (async () => {
     stopping = true;
     cancelVideoWatch?.();
@@ -613,6 +617,30 @@ export async function startApiServer({ port = Number(process.env.DOUYIN_API_PORT
     }, 30_000);
     healVideoTimer.unref?.();
     server.addShutdownHook(() => { clearInterval(healVideoTimer); });
+
+    // 自动观看失败后（非登录/验证类）：主动重建视频标签页，等调度 2 分钟后自动重试。
+    let lastFailureRecoveredAt = 0;
+    const recoverTimer = setInterval(async () => {
+      try {
+        if (healingVideo) return;
+        const ws = watchService?.state?.();
+        if (!ws || ws.running || ws.status !== 'failed') return;
+        // 主动催一次调度：避免定时器没接上重试时长时间停着
+        try { const pendingTick = server.watchSchedule?.tick?.(); if (pendingTick?.catch) pendingTick.catch(() => {}); } catch {}
+        const sch = server.watchSchedule?.state?.();
+        if (!sch?.policy?.enabled) return;
+        const failedAt = Date.parse(sch.last?.completedAt || sch.last?.startedAt || '') || 0;
+        if (!failedAt || failedAt <= lastFailureRecoveredAt) return;
+        if (Date.now() - failedAt > 10 * 60 * 1000) return;
+        lastFailureRecoveredAt = failedAt;
+        const page = controller?.page;
+        if (page && !page.isClosed()) await page.close().catch(() => {});
+        await controller.withPage(async () => true, { signal: AbortSignal.timeout(90000) });
+        console.log('大肥鱼自愈：观看失败后重建视频标签页，等待自动重试。');
+      } catch (error) { console.log('失败自愈重建视频页失败：' + String(error?.message || error).slice(0, 120)); }
+    }, 30_000);
+    recoverTimer.unref?.();
+    server.addShutdownHook(() => clearInterval(recoverTimer));
   }
 
   // 看完视频主动发感想：白天每隔几分钟看一次观看决策里“留下”的视频，偶尔主动给许可好友发一条文字私信。
@@ -663,6 +691,7 @@ export async function startApiServer({ port = Number(process.env.DOUYIN_API_PORT
     throw error;
   }
   server.watchSchedule.start();
+  server.billingService?.start?.();
   void server.friendInteractions.start();
   console.log(`大肥鱼 · 视频助手：http://127.0.0.1:${server.address().port}`);
   console.log(`模型：${config.model}；凭据：${config.apiKey ? '已在内存读取' : '未配置'}`);

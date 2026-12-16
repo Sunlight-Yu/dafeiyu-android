@@ -79,3 +79,17 @@ java -jar build-tools/lib/apksigner.jar verify --print-certs app.apk
 
 套壳默认用一个蓝色小鱼图标（`res/mipmap-*/ic_launcher.png`）。想做「头像图标」：把自己的头像缩成
 72/96/144/192 四档，覆盖这四个文件再重新编译即可（PWA 的图标是 `app/public/icon-*.png`）。
+
+
+## 3. 余额与每条视频消耗（看板新增）
+
+看板新增两张卡片，数据来自 `GET /api/billing`：
+
+| 卡片 | 内容 | 数据来源 / 更新 |
+|---|---|---|
+| **余额 · 每 15 分钟更新** | DeepSeek 账户余额（¥）、今日估算消耗、余额实际变化、更新时间 | `https://api.deepseek.com/user/balance`；服务端每 15 分钟刷新一次，历史存 `state/balance-history.json` |
+| **每条视频消耗（今天）** | 每条视频：决策次数 / tokens / ≈¥（估算） | 观看决策的 `usage` 按当前视频归因，存 `state/video-costs.json`，每 5 秒同步一次 |
+
+- 估算单价：prompt ¥2/百万、缓存命中 ¥0.2/百万、completion ¥3/百万（`app/billing.mjs` 的 `BILLING_PRICES`）。
+- “余额实际变化”从**服务当天第一次采样余额**起算（看板会标出起算时间）；今天更早的消耗看“今日估算消耗”。
+- 页面每 5 秒轮询 `/api/billing`，但余额本身 15 分钟内走缓存，不会狂打余额接口。

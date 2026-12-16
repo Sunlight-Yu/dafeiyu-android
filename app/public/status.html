@@ -75,6 +75,17 @@
   </div>
 
   <div class="card">
+    <h2>余额 · 每 15 分钟更新</h2>
+    <div id="balance" class="big num">-</div>
+    <div id="balanceSub" class="sub"></div>
+  </div>
+
+  <div class="card">
+    <h2>每条视频消耗（今天）</h2>
+    <ul id="videos"><li class="ev">载入中…</li></ul>
+  </div>
+
+  <div class="card">
     <h2>最近一次观看决定</h2>
     <div id="decision" class="big">-</div>
     <div id="decisionSub" class="sub"></div>
@@ -119,9 +130,9 @@ function setPill(el, cls, text) { el.className = 'pill ' + cls; el.textContent =
 async function refresh() {
   try {
     if (!token) await boot();
-    const [W, C, I, V, U, S] = await Promise.all([
+    const [W, C, I, V, U, S, B] = await Promise.all([
       api('/api/watch/state'), api('/api/chat/state'), api('/api/interactions/state'),
-      api('/api/video/status'), api('/api/usage'), api('/api/state?since=0')
+      api('/api/video/status'), api('/api/usage'), api('/api/state?since=0'), api('/api/billing')
     ]);
 
     // 在线状态
@@ -163,6 +174,32 @@ async function refresh() {
     $('min').textContent = limitMin ? usedMin + ' / ' + limitMin + ' 分' : usedMin + ' 分';
     $('minBar').style.width = limitMin ? Math.min(100, usedMin / limitMin * 100) + '%' : '0%';
     $('minSub').textContent = V.allowed ? '可观看' : (V.reason || '');
+
+    // 余额与每条视频消耗
+    try {
+      if (B && B.balance) {
+        $('balance').textContent = '¥' + Number(B.balance.totalBalance).toFixed(2);
+        const bits = [];
+        if (B.todayUsage) bits.push('今日估算消耗 ¥' + (B.costToday || 0).toFixed(2));
+        if (B.todaySpent != null) bits.push('余额实际变化 ¥' + B.todaySpent.toFixed(2) + (B.todayBaselineAt ? '（自 ' + hhmm(new Date(B.todayBaselineAt).toISOString()) + ' 起）' : ''));
+        if (B.fetchedAt) bits.push('余额更新于 ' + hhmm(new Date(B.fetchedAt).toISOString()));
+        if (B.lastError) bits.push('余额刷新失败：' + B.lastError);
+        $('balanceSub').textContent = bits.join(' · ');
+        const vids = Array.isArray(B.videos) ? B.videos : [];
+        $('videos').innerHTML = vids.length ? vids.slice(0, 8).map(v => {
+          const title = String(v.title || v.id || '未知作品').slice(0, 24);
+          const tok = v.totalTokens ? (v.totalTokens >= 1000 ? Math.round(v.totalTokens / 100) / 10 + 'k' : String(v.totalTokens)) : '0';
+          const cost = v.estimatedCost != null ? ' · ≈¥' + Number(v.estimatedCost).toFixed(3) : '';
+          return '<li class="ev"><span class="t">' + (v.decisions || 0) + ' 次</span><span>' + esc(title) + ' · ' + tok + ' tok' + cost + '</span></li>';
+        }).join('') : '<li class="ev">今天还没有观看记录</li>';
+      } else {
+        $('balance').textContent = '—';
+        $('balanceSub').textContent = (B && B.lastError) || '还没有余额数据';
+        $('videos').innerHTML = '<li class="ev">暂无数据</li>';
+      }
+    } catch (e) {
+      $('balanceSub').textContent = '余额信息读取失败';
+    }
 
     // 最近决定
     const d = W.lastDecision || {};
