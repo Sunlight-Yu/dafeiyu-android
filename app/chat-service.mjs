@@ -1010,8 +1010,16 @@ export class ChatService {
             mediaObservations.push({...observed,frames:observed.frames.slice(0,remaining),...(observed.frames.length>remaining?{note:(observed.note||'')+' 本轮只附上其中部分画面，未附画面不能当作已看见。'}:{})});
           }
           generation.attempts++; this.watermarks.days[date] = (this.watermarks.days[date] ?? 0) + 1;
-          mark.pending = { phase: 'model', incoming:pendingIncoming,recoveryEvidence:evidence, at: new Date().toISOString() }; this.persist();
+          mark.pending = { phase: 'reading', incoming:pendingIncoming, recoveryEvidence:evidence, at: new Date().toISOString() }; this.persist();
           this.log('message.received', { recipientId: contact.id, messages: incoming.map((item) => ({ id: item.id, text: item.text })) });
+          // 先让“看到主人消息了”露一小会儿再开始生成回复（可取消）。
+          await new Promise((resolve, reject) => {
+            if (signal.aborted) return reject(signal.reason || new Error('已取消'));
+            const onAbort = () => { clearTimeout(timer); reject(signal.reason || new Error('已取消')); };
+            const timer = setTimeout(() => { signal.removeEventListener('abort', onAbort); resolve(); }, 900);
+            signal.addEventListener('abort', onAbort, { once: true });
+          });
+          mark.pending = { ...mark.pending, phase: 'model', at: new Date().toISOString() }; this.persist();
           const outputCatalog = this.outputAssets?.catalog() ?? [];
           const reply = await this.agent.reply({ messages: replyContext, mediaObservations, outputCatalog, conversation: { displayName: contact.name, isGroup: contact.isGroup }, memoryScopeToken: bindMemoryContact(contact), signal }); signal.throwIfAborted();
           if(this.groupVideos&&contact.isGroup===true)for(const item of mediaMessages){const observed=mediaObservations.find(value=>value.messageId===item.id);if(observed)try{this.groupVideos.adoptReplyObservation(contact,item,observed,reply.text);}catch{this.log('group_video.note_unavailable',{recipientId:contact.id,code:'GROUP_VIDEO_JOURNAL_UNAVAILABLE'});}}

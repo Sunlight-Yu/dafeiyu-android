@@ -1,4 +1,4 @@
-const pendingPhases = new Set(['observing', 'model', 'sending', 'outbound-wait', 'recovering']);
+const pendingPhases = new Set(['reading', 'observing', 'model', 'sending', 'outbound-wait', 'recovering']);
 const timeOf = value => typeof value === 'number' ? value : Date.parse(value);
 const countOf = value => Number.isSafeInteger(value) && value >= 0 ? value : 0;
 const automaticCount = item => countOf(item?.recovery?.autoPendingCount) + countOf(item?.recovery?.autoRetryCount);
@@ -58,6 +58,9 @@ export function interactionPresence({chat={},share={},watch={},modelReady=false,
     if (available.length+isolated.length!==selected.length) return result('preparing',false,'准备中','正在核对所选会话的接收状态。');
     if (available.some(item=>!freshAt(item.lastCheckedAt,checkMaxAge+1))) return result('attention',false,'消息检查延迟','尚未及时完成许可会话检查，暂不能确认在线。');
 
+    const seeing = contacts.some(item => ['reading', 'observing'].includes(item.pending?.phase));
+    const generating = contacts.some(item => ['model', 'sending', 'outbound-wait', 'recovering'].includes(item.pending?.phase));
+    if (seeing && !generating && !hasAutomatic) return result('seeing', true, '在线 · 看到主人消息了', '已收到主人消息，正在查看。');
     if (hasAutomatic || pending.length || countOf(chat.recovery?.recoverableCount)>0) return result('replying',true,'在线 · 正在回复','正在处理许可会话的消息。');
     if (sharingActive(share)) return result('sharing',true,'在线 · 分享中','正在向许可会话分享当前作品，好友新消息仍会继续检查。');
     return result('online',true,'在线 · 等待消息','正在检查许可好友与群聊的新消息。');
