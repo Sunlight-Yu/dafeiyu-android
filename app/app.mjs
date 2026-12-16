@@ -175,6 +175,39 @@ export function createApiServer({ controller, config, personaMemory, watchServic
       }
       if (!url.pathname.startsWith('/api/')) return reply(response, 404, { error: '地址不存在。' });
       if (!tokenMatches(request.headers['x-session-token'], token)) return reply(response, 403, { error: '控制台会话校验失败，请刷新页面。' });
+      if (url.pathname === '/api/live' && request.method === 'GET') {
+        const since = String(url.searchParams.get('since') || '');
+        const digestNow = () => {
+          try {
+            const snap = interactionSnapshot();
+            const w = watchService?.state?.() || {};
+            const c = chatService?.state?.() || {};
+            return JSON.stringify({
+              ps: snap.presence?.status, pl: snap.presence?.label, pr: snap.presence?.reason,
+              wp: snap.presence?.watch?.phase, wl: snap.presence?.watch?.label,
+              wr: w.running === true, ws: w.status || '', wf: w.phase || '',
+              cr: c.running === true, cs: c.starting === true,
+              cp: (c.contacts || []).map(item => item.pending?.phase || '').join(','),
+              sch: watchSchedule?.state?.()?.policy?.enabled === true,
+            });
+          } catch { return '{}'; }
+        };
+        let current = digestNow();
+        if (since && since === current) {
+          const deadline = Date.now() + 20_000;
+          let closed = false;
+          request.once('close', () => { closed = true; });
+          while (Date.now() < deadline && !closed) {
+            await new Promise(resolve => setTimeout(resolve, 350));
+            if (closed) return;
+            current = digestNow();
+            if (current !== since) break;
+          }
+          if (closed) return;
+          return reply(response, 200, { digest: current, changed: current !== since });
+        }
+        return reply(response, 200, { digest: current, changed: Boolean(since) });
+      }
       if (url.pathname === '/api/interactions/state' && request.method === 'GET') return reply(response, 200, interactionSnapshot());
       if (url.pathname === '/api/interactions/configure' && request.method === 'POST') { await friendInteractions.configure(await readJson(request),{explicit:true}); return reply(response,200,interactionSnapshot()); }
       if (url.pathname === '/api/usage' && request.method === 'GET') return reply(response, 200, usageSnapshot());

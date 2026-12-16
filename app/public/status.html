@@ -272,7 +272,7 @@ async function refresh() {
       '<li class="ev"><span class="t">' + hhmm(e.at) + '</span><span>' + esc(e.type || '') + (e.message ? ' · ' + esc(String(e.message).slice(0, 70)) : '') + '</span></li>'
     ).join('') : '<li class="ev">暂无动态</li>';
 
-    $('foot').textContent = '最后刷新 ' + new Date().toTimeString().slice(0,8) + ' · 每 2 秒自动刷新';
+    $('foot').textContent = '最后刷新 ' + new Date().toTimeString().slice(0,8) + ' · 状态实时刷新 / 数据 5 秒';
   } catch (err) {
     $('foot').textContent = '刷新失败：' + err.message;
   }
@@ -339,8 +339,18 @@ const sb = $('sleep');
 if (sb) sb.addEventListener('click', () => { void toggleButton(sb, '/api/sleep', '⏹ 一键关闭', '关闭中…', '关闭失败：%s'); });
 const wb = $('wake');
 if (wb) wb.addEventListener('click', () => { void toggleButton(wb, '/api/wake', '🌞 一键启动', '启动中…', '启动失败：%s'); });
+let liveDigest = '';
+async function liveLoop() {
+  try {
+    const res = await api('/api/live?since=' + encodeURIComponent(liveDigest));
+    if (res && res.digest) liveDigest = res.digest;
+    if (res && res.changed) await refresh();
+  } catch (err) { await new Promise(resolve => setTimeout(resolve, 1200)); }
+  setTimeout(liveLoop, 60);
+}
 refresh();
-setInterval(refresh, 2000);
+liveLoop();
+setInterval(refresh, 5000);
 refreshChat();
 setInterval(refreshChat, 5000);
 </script>
