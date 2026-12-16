@@ -711,6 +711,41 @@ export async function startApiServer({ port = Number(process.env.DOUYIN_API_PORT
     healTimer.unref?.();
     server.addShutdownHook(() => { clearInterval(healTimer); });
 
+    // 浏览器连接自愈：Playwright 连专用浏览器超时（调试连接 30 秒未就绪）时，重启专用浏览器再试。
+    let restartingBrowser = false;
+    const browserHealTimer = setInterval(async () => {
+      if (restartingBrowser) return;
+      try {
+        const reasons = [friendInteractions?.state?.()?.presence?.reason, chatService?.state?.()?.contacts?.[0]?.reason].filter(Boolean).join(' ');
+        if (!/调试连接等候30秒|无法连接本工具的专用 Edge/.test(reasons)) return;
+        restartingBrowser = true;
+        console.log('大肥鱼自愈：专用浏览器连接失联，重启专用浏览器。');
+        try {
+          const file = path.join(resolveRuntimePaths().browserControlDir, 'browser.json');
+          const state = JSON.parse(await fs.readFile(file, 'utf8'));
+          if (Number.isInteger(state?.pid) && state.pid > 0) process.kill(state.pid, 'SIGTERM');
+        } catch {}
+        await new Promise(resolve => setTimeout(resolve, 1500));
+        try { const { spawnSync } = await import('node:child_process'); spawnSync('pkill', ['-f', 'chrome-linux-arm64/chrome']); } catch {}
+        await new Promise(resolve => setTimeout(resolve, 2000));
+        let prepared = false;
+        for (let attempt = 0; attempt < 4 && !prepared; attempt += 1) {
+          try { await friendInteractions.prepareChat(); prepared = true; }
+          catch (error) { await new Promise(resolve => setTimeout(resolve, 3000)); }
+        }
+        if (prepared) {
+          try {
+            await friendInteractions.configure({ enabled: false }, { explicit: true });
+            await new Promise(resolve => setTimeout(resolve, 1500));
+            await friendInteractions.configure({ enabled: true }, { explicit: true });
+          } catch {}
+        }
+      } catch {}
+      finally { restartingBrowser = false; }
+    }, 25_000);
+    browserHealTimer.unref?.();
+    server.addShutdownHook(() => { clearInterval(browserHealTimer); });
+
     // 视频（api）标签页看门狗：换片/滚动输入失效时换一张新页，避免自动观看因输入失效停摆。
     let healingVideo = false;
     const healVideoTimer = setInterval(async () => {
