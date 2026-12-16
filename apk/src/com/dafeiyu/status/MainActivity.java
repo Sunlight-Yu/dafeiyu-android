@@ -77,9 +77,9 @@ public class MainActivity extends Activity {
     private LinearLayout card() {
         LinearLayout c = new LinearLayout(this);
         c.setOrientation(LinearLayout.VERTICAL);
-        c.setBackground(roundBg(CARD, 20, BORDER));
-        c.setPadding(dp(15), dp(13), dp(15), dp(13));
-        c.setElevation(dp(2));
+        c.setBackground(roundBg(CARD, 18, BORDER));
+        c.setPadding(dp(16), dp(14), dp(16), dp(14));
+        c.setElevation(dp(2) * 0.7f);
         return c;
     }
     private LinearLayout section(String text) {
@@ -130,53 +130,52 @@ public class MainActivity extends Activity {
         startThreads();
     }
 
+    private void addSection(LinearLayout root, String text) {
+        TextView t = tv(text, 12.5f, 0xFF8B8497);
+        t.setTypeface(Typeface.DEFAULT_BOLD);
+        t.setLetterSpacing(0.02f);
+        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        p.topMargin = dp(10); p.bottomMargin = dp(6); p.leftMargin = dp(4);
+        root.addView(t, p);
+    }
+
     private void buildUi() {
         ScrollView scroll = new ScrollView(this);
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setPadding(dp(15), dp(16), dp(15), dp(24));
-        root.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[]{BG1, BG2}));
+        root.setPadding(dp(16), dp(18), dp(16), dp(26));
+        root.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[]{0xFFF8F7FB, 0xFFF4F2F9}));
         scroll.addView(root);
-        scroll.setBackgroundColor(BG2);
 
-        // 顶部：头像 + 名字 + 状态
         LinearLayout header = new LinearLayout(this);
         header.setOrientation(LinearLayout.HORIZONTAL);
         header.setGravity(Gravity.CENTER_VERTICAL);
         ImageView avatar = new ImageView(this);
         avatar.setImageResource(R.drawable.avatar);
-        avatar.setLayoutParams(new LinearLayout.LayoutParams(dp(46), dp(46)));
+        avatar.setLayoutParams(new LinearLayout.LayoutParams(dp(42), dp(42)));
         header.addView(avatar);
         LinearLayout names = new LinearLayout(this);
         names.setOrientation(LinearLayout.VERTICAL);
         names.setPadding(dp(10), 0, 0, 0);
-        TextView title = tv("大肥鱼", 21, TEXT);
+        TextView title = tv("大肥鱼", 19, TEXT);
         title.setTypeface(Typeface.DEFAULT_BOLD);
         names.addView(title);
-        names.addView(tv("主人的小女仆", 11.5f, SUB));
+        names.addView(tv("主人的小女仆", 11, SUB));
         header.addView(names, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
         pill = tv("连接中…", 11, GREY_TX);
         pill.setPadding(dp(10), dp(5), dp(10), dp(5));
         pill.setBackground(roundBg(GREY_BG, 99, 0));
         header.addView(pill);
-        GradientDrawable hb = new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, new int[]{0xFFFFF3F9, 0xFFF2EEFC});
-        hb.setCornerRadius(dp(22));
-        hb.setStroke(dp(1), 0xFFF4E7F0);
-        header.setBackground(hb);
-        header.setPadding(dp(12), dp(10), dp(12), dp(10));
-        header.setElevation(dp(1));
-        root.addView(header, lp(0, 10));
+        root.addView(header, lp(0, 14));
         entrance.add(header);
 
-
-        // 现在在干嘛
+        addSection(root, "现在在干嘛");
         LinearLayout now = card();
-        now.addView(section("现在在干嘛"));
-        doing = tv("…", 21, TEXT);
+        doing = tv("…", 20, TEXT);
         doing.setTypeface(Typeface.DEFAULT_BOLD);
-        now.addView(doing, lp(7, 0));
+        now.addView(doing, lp(0, 0));
         doingSub = tv("", 12.5f, SUB);
-        now.addView(doingSub, lp(5, 0));
+        now.addView(doingSub, lp(6, 0));
         wake = new Button(this);
         wake.setText("一键启动");
         wake.setAllCaps(false);
@@ -189,7 +188,7 @@ public class MainActivity extends Activity {
         wake.setElevation(dp(2));
         wake.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { toggle("/api/wake", "启动中…"); } });
         bouncePress(wake);
-        now.addView(wake, lp(12, 0));
+        now.addView(wake, lp(14, 0));
         sleep = new Button(this);
         sleep.setText("一键关闭");
         sleep.setAllCaps(false);
@@ -199,69 +198,71 @@ public class MainActivity extends Activity {
         sleep.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { toggle("/api/sleep", "关闭中…"); } });
         bouncePress(sleep);
         now.addView(sleep, lp(9, 0));
-        root.addView(now, lp(0, 12));
+        root.addView(now, lp(6, 12));
         entrance.add(now);
 
-        // 今日请求 / 今日观看
-        LinearLayout row = new LinearLayout(this);
-        row.setOrientation(LinearLayout.HORIZONTAL);
-        LinearLayout reqCard = card();
-        reqCard.addView(section("今日请求"));
-        req = tv("-", 21, TEXT);
-        reqCard.addView(req, lp(6, 0));
+        addSection(root, "今日");
+        LinearLayout quotas = card();
+        quotas.setOrientation(LinearLayout.HORIZONTAL);
+        LinearLayout col1 = new LinearLayout(this);
+        col1.setOrientation(LinearLayout.VERTICAL);
+        col1.addView(tv("请求", 12, SUB));
+        req = tv("-", 25, TEXT);
+        req.setTypeface(Typeface.DEFAULT_BOLD);
+        col1.addView(req, lp(4, 0));
         reqBar = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
         reqBar.setMax(100);
         reqBar.setProgressDrawable(getDrawable(R.drawable.progress_pink));
-        reqBar.setLayoutParams(new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(8)));
+        reqBar.setLayoutParams(new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(6)));
         reqBar.setPadding(0, 0, 0, 0);
-        reqCard.addView(reqBar, lp(8, 0));
+        col1.addView(reqBar, lp(10, 0));
         reqSub = tv("", 11, SUB);
-        reqCard.addView(reqSub, lp(5, 0));
-        LinearLayout.LayoutParams lpw = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1);
-        lpw.rightMargin = dp(5);
-        row.addView(reqCard, lpw);
-        LinearLayout minCard = card();
-        minCard.addView(section("今日观看"));
-        min = tv("-", 21, TEXT);
-        minCard.addView(min, lp(6, 0));
+        col1.addView(reqSub, lp(6, 0));
+        quotas.addView(col1, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
+        View divider = new View(this);
+        divider.setBackground(roundBg(0xFFECE8F2, 2, 0));
+        LinearLayout.LayoutParams dv = new LinearLayout.LayoutParams(dp(1), dp(78));
+        dv.leftMargin = dp(14); dv.rightMargin = dp(14);
+        quotas.addView(divider, dv);
+        LinearLayout col2 = new LinearLayout(this);
+        col2.setOrientation(LinearLayout.VERTICAL);
+        col2.addView(tv("观看", 12, SUB));
+        min = tv("-", 25, TEXT);
+        min.setTypeface(Typeface.DEFAULT_BOLD);
+        col2.addView(min, lp(4, 0));
         minBar = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
         minBar.setMax(100);
         minBar.setProgressDrawable(getDrawable(R.drawable.progress_lav));
-        minBar.setLayoutParams(new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(8)));
+        minBar.setLayoutParams(new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(6)));
         minBar.setPadding(0, 0, 0, 0);
-        minCard.addView(minBar, lp(8, 0));
+        col2.addView(minBar, lp(10, 0));
         minSub = tv("", 11, SUB);
-        minCard.addView(minSub, lp(5, 0));
-        LinearLayout.LayoutParams lpm = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1);
-        lpm.leftMargin = dp(5);
-        row.addView(minCard, lpm);
-        root.addView(row, lp(0, 12));
-        entrance.add(row);
+        col2.addView(minSub, lp(6, 0));
+        quotas.addView(col2, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
+        root.addView(quotas, lp(6, 12));
+        entrance.add(quotas);
 
-        // 最近对话
+        addSection(root, "最近对话");
         LinearLayout chatCard = card();
-        chatCard.addView(section("最近对话"));
         chatBox = new LinearLayout(this);
         chatBox.setOrientation(LinearLayout.VERTICAL);
-        chatCard.addView(chatBox, lp(7, 0));
-        root.addView(chatCard, lp(0, 12));
+        chatCard.addView(chatBox);
+        root.addView(chatCard, lp(6, 12));
         entrance.add(chatCard);
 
-        // 余额
+        addSection(root, "余额");
         LinearLayout billCard = card();
-        billCard.addView(section("余额"));
-        balance = tv("¥-", 22, TEXT);
+        balance = tv("¥-", 25, TEXT);
         balance.setTypeface(Typeface.DEFAULT_BOLD);
-        billCard.addView(balance, lp(6, 0));
+        billCard.addView(balance);
         balanceSub = tv("", 11.5f, SUB);
         billCard.addView(balanceSub, lp(5, 0));
-        root.addView(billCard, lp(0, 12));
+        root.addView(billCard, lp(6, 10));
         entrance.add(billCard);
-
 
         updated = tv("更新于 --:--:--", 11, 0xFFB2A9C0);
         updated.setGravity(Gravity.CENTER);
-        root.addView(updated, lp(6, 0));
+        root.addView(updated, lp(14, 0));
 
         setContentView(scroll);
         for (int i = 0; i < entrance.size(); i++) appear(entrance.get(i), i * 70);

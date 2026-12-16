@@ -761,7 +761,12 @@ export async function startApiServer({ port = Number(process.env.DOUYIN_API_PORT
     const browserHealTimer = setInterval(async () => {
       if (restartingBrowser) return;
       try {
-        const reasonText = [friendInteractions?.state?.()?.presence?.reason, chatService?.state?.()?.contacts?.[0]?.reason].filter(Boolean).join(' ');
+        let reasonText = chatService?.state?.()?.contacts?.[0]?.reason || '';
+        try {
+          const friendState = friendInteractions.state();
+          const snap = interactionStatus({ friend: friendState, chat: chatService?.state(), share: shareService?.state(), comments: commentService?.state(), watch: watchService?.state(), modelReady: Boolean(config.apiKey) });
+          reasonText = [snap.presence?.reason || '', reasonText].filter(Boolean).join(' ');
+        } catch {}
         const connBroken = /调试连接等候30秒|无法连接本工具的专用 Edge/.test(reasonText);
         const noBrowser = /专用浏览器未运行/.test(reasonText);
         if (!connBroken && !noBrowser) return;
