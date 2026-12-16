@@ -52,7 +52,9 @@ public class MainActivity extends Activity {
     private TextView pill, doing, doingSub, req, reqSub, min, minSub, balance, balanceSub;
     private LinearLayout chatBox;
     private ProgressBar reqBar, minBar;
-    private TextView decision, decisionSub, videoList, eventList;
+    private LinearLayout videoBox;
+    private TextView decisionChip, decisionText, decisionRefl, decisionErr;
+    private String lastVideosKey = null, lastDecisionChip = "", lastDecisionText = "", lastDecisionRefl = "";
     private Button wake, sleep;
     private String token = "";
     private volatile String digest = "";
@@ -265,29 +267,32 @@ public class MainActivity extends Activity {
 
         addSection(root, "每条视频消耗（今天）");
         LinearLayout videoCard = card();
-        videoList = tv("今天还没有观看记录", 12.5f, TEXT);
-        videoList.setLineSpacing(dp(4), 1f);
-        videoCard.addView(videoList);
+        videoBox = new LinearLayout(this);
+        videoBox.setOrientation(LinearLayout.VERTICAL);
+        videoCard.addView(videoBox);
         root.addView(videoCard, lp(6, 12));
         entrance.add(videoCard);
 
         addSection(root, "最近一次观看决定");
         LinearLayout decisionCard = card();
-        decision = tv("还没有观看记录", 18, TEXT);
-        decision.setTypeface(Typeface.DEFAULT_BOLD);
-        decisionCard.addView(decision);
-        decisionSub = tv("", 12.5f, SUB);
-        decisionCard.addView(decisionSub, lp(5, 0));
+        decisionChip = tv("—", 11.5f, 0xFFB75A93);
+        decisionChip.setTypeface(Typeface.DEFAULT_BOLD);
+        decisionChip.setPadding(dp(9), dp(3), dp(9), dp(3));
+        decisionChip.setBackground(roundBg(0xFFF8EDF4, 9, 0));
+        decisionCard.addView(decisionChip);
+        decisionText = tv("还没有观看记录", 16, TEXT);
+        decisionText.setTypeface(Typeface.DEFAULT_BOLD);
+        decisionText.setLineSpacing(dp(3), 1f);
+        decisionCard.addView(decisionText, lp(9, 0));
+        decisionRefl = tv("", 12.5f, 0xFF7E7590);
+        decisionRefl.setLineSpacing(dp(3), 1f);
+        decisionRefl.setPadding(dp(11), dp(9), dp(11), dp(9));
+        decisionRefl.setBackground(roundBg(0xFFFAF7FC, 12, 0xFFF1ECF6));
+        decisionCard.addView(decisionRefl, lp(9, 0));
+        decisionErr = tv("", 11.5f, AMBER_TX);
+        decisionCard.addView(decisionErr, lp(6, 0));
         root.addView(decisionCard, lp(6, 12));
         entrance.add(decisionCard);
-
-        addSection(root, "最近动态");
-        LinearLayout eventCard = card();
-        eventList = tv("暂无动态", 12.5f, TEXT);
-        eventList.setLineSpacing(dp(4), 1f);
-        eventCard.addView(eventList);
-        root.addView(eventCard, lp(6, 12));
-        entrance.add(eventCard);
 
         updated = tv("更新于 --:--:--", 11, 0xFFB2A9C0);
         updated.setGravity(Gravity.CENTER);
@@ -493,65 +498,29 @@ public class MainActivity extends Activity {
         JSONObject lastDec = watch.optJSONObject("lastDecision");
         String lastErr = watch.optString("lastError", "");
         if (lastDec != null && !lastDec.optString("action", "").isEmpty()) {
-            decision.setText(lastDec.optString("action") + " — " + lastDec.optString("reason", ""));
-            StringBuilder dsb = new StringBuilder();
-            if (!lastErr.isEmpty()) dsb.append("上次错误：").append(lastErr);
+            String action = lastDec.optString("action", "");
+            String chip = actionLabel(action);
+            String reason = lastDec.optString("reason", "（没写理由）");
             String refl = lastDec.optString("reflection", "");
-            if (!refl.isEmpty()) dsb.append(dsb.length() > 0 ? " ｜ " : "").append("反思：").append(refl);
-            decisionSub.setText(dsb.toString());
-        } else {
-            decision.setText(lastErr.isEmpty() ? "还没有观看记录" : "最近失败");
-            decisionSub.setText(lastErr);
-        }
-
-        // 每条视频消耗（今天）
-        JSONArray videos = bill.optJSONArray("videos");
-        if (videos != null && videos.length() > 0) {
-            StringBuilder vb = new StringBuilder();
-            for (int i = 0; i < Math.min(8, videos.length()); i++) {
-                JSONObject v = videos.optJSONObject(i);
-                if (v == null) continue;
-                if (vb.length() > 0) vb.append("\n");
-                String title = v.optString("title", v.optString("id", "未知作品"));
-                if (title.length() > 28) title = title.substring(0, 28) + "…";
-                long total = v.optLong("totalTokens", 0);
-                String tok = total >= 1000 ? String.format(Locale.US, "%.1fk", total / 1000.0) : String.valueOf(total);
-                String cost = v.has("estimatedCost") ? String.format(Locale.US, " · ≈¥%.3f", v.optDouble("estimatedCost", 0)) : "";
-                vb.append(v.optInt("decisions", 0)).append(" 次  ").append(title).append(" · ").append(tok).append(" tok").append(cost);
+            if (!chip.equals(lastDecisionChip)) { lastDecisionChip = chip; decisionChip.setText(chip); pop(decisionChip); }
+            if (!reason.equals(lastDecisionText)) { lastDecisionText = reason; decisionText.setText(reason); pop(decisionText); }
+            decisionRefl.setVisibility(refl.isEmpty() ? View.GONE : View.VISIBLE);
+            if (!refl.isEmpty() && !refl.equals(lastDecisionRefl)) {
+                lastDecisionRefl = refl;
+                decisionRefl.setText(refl);
+                decisionRefl.setAlpha(0f);
+                decisionRefl.animate().alpha(1f).setDuration(280).start();
             }
-            videoList.setText(vb.toString());
         } else {
-            videoList.setText("今天还没有观看记录");
+            lastDecisionChip = ""; lastDecisionText = "";
+            decisionChip.setText("—");
+            decisionText.setText(lastErr.isEmpty() ? "还没有观看记录" : "最近一次失败");
+            decisionRefl.setVisibility(View.GONE);
         }
+        decisionErr.setVisibility(lastErr.isEmpty() ? View.GONE : View.VISIBLE);
+        if (!lastErr.isEmpty()) decisionErr.setText(lastErr);
 
-        // 最近动态（主服务 + 私信事件合并，按时间倒序）
-        ArrayList<String[]> all = new ArrayList<String[]>();
-        JSONArray mainEvents = s.state != null ? s.state.optJSONArray("events") : null;
-        JSONArray chatEvents = chat.optJSONArray("events");
-        if (mainEvents != null) for (int i = mainEvents.length() - 1; i >= 0; i--) {
-            JSONObject e = mainEvents.optJSONObject(i); if (e == null) continue;
-            all.add(new String[]{e.optString("at", ""), e.optString("type", ""), e.optString("message", "")});
-        }
-        if (chatEvents != null) for (int i = chatEvents.length() - 1; i >= 0; i--) {
-            JSONObject e = chatEvents.optJSONObject(i); if (e == null) continue;
-            all.add(new String[]{e.optString("at", ""), e.optString("type", ""), e.optString("message", "")});
-        }
-        Collections.sort(all, new Comparator<String[]>() { public int compare(String[] a, String[] b) { return b[0].compareTo(a[0]); } });
-        if (!all.isEmpty()) {
-            StringBuilder eb = new StringBuilder();
-            for (int i = 0; i < Math.min(8, all.size()); i++) {
-                String[] e = all.get(i);
-                String t = e[0].contains("T") ? hhmm(e[0]) : e[0];
-                String msg = e[2].length() > 80 ? e[2].substring(0, 80) + "…" : e[2];
-                if (eb.length() > 0) eb.append("\n");
-                eb.append(t).append("  ").append(e[1]);
-                if (!msg.isEmpty()) eb.append(" · ").append(msg);
-            }
-            eventList.setText(eb.toString());
-        } else {
-            eventList.setText("暂无动态");
-        }
-
+        renderVideos(bill);
         renderChat(recent);
 
         String nowText = new SimpleDateFormat("HH:mm:ss", Locale.US).format(new Date());
@@ -575,6 +544,75 @@ public class MainActivity extends Activity {
         pill.setText(text);
         pill.setTextColor(fg);
         pill.setBackground(roundBg(bg, 99, 0));
+    }
+
+    private String actionLabel(String action) {
+        if ("stay".equals(action)) return "停留";
+        if ("skip".equals(action)) return "换片";
+        if ("search".equals(action)) return "搜索";
+        if ("share".equals(action)) return "分享";
+        if ("comment".equals(action)) return "评论";
+        if ("stop".equals(action)) return "结束";
+        if ("watch".equals(action)) return "观看";
+        return action == null || action.isEmpty() ? "—" : action;
+    }
+
+    private void renderVideos(JSONObject bill) {
+        JSONArray videos = bill.optJSONArray("videos");
+        StringBuilder key = new StringBuilder();
+        if (videos != null) for (int i = 0; i < Math.min(5, videos.length()); i++) {
+            JSONObject v = videos.optJSONObject(i); if (v == null) continue;
+            key.append(v.optString("id", "")).append('|').append(v.optInt("decisions", 0)).append('|').append(v.optLong("totalTokens", 0)).append(';');
+        }
+        if (lastVideosKey != null && key.toString().equals(lastVideosKey)) return;
+        lastVideosKey = key.toString();
+        videoBox.removeAllViews();
+        if (videos == null || videos.length() == 0) {
+            videoBox.addView(tv("今天还没有观看记录", 13, SUB), lp(2, 2));
+            return;
+        }
+        int shown = Math.min(5, videos.length());
+        for (int i = 0; i < shown; i++) {
+            JSONObject v = videos.optJSONObject(i);
+            if (v == null) continue;
+            if (i > 0) {
+                View line = new View(this);
+                line.setBackgroundColor(0xFFF0EDF4);
+                LinearLayout.LayoutParams dl = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(1));
+                dl.topMargin = dp(8); dl.bottomMargin = dp(8);
+                videoBox.addView(line, dl);
+            }
+            LinearLayout row = new LinearLayout(this);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            TextView badge = tv(v.optInt("decisions", 0) + " 次", 11.5f, 0xFFB75A93);
+            badge.setTypeface(Typeface.DEFAULT_BOLD);
+            badge.setPadding(dp(8), dp(3), dp(8), dp(3));
+            badge.setBackground(roundBg(0xFFF8EDF4, 8, 0));
+            row.addView(badge);
+            LinearLayout mid = new LinearLayout(this);
+            mid.setOrientation(LinearLayout.VERTICAL);
+            mid.setPadding(dp(10), 0, dp(8), 0);
+            String title = v.optString("title", v.optString("id", "未知作品"));
+            TextView t1 = tv(title, 13.5f, TEXT);
+            t1.setMaxLines(2);
+            t1.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            mid.addView(t1);
+            String author = v.optString("author", "");
+            long total = v.optLong("totalTokens", 0);
+            String tok = total >= 1000 ? String.format(Locale.US, "%.1fk", total / 1000.0) : String.valueOf(total);
+            mid.addView(tv((author.isEmpty() ? "" : "@" + author + " · ") + tok + " tok", 11, SUB), lp(3, 0));
+            row.addView(mid, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
+            if (v.has("estimatedCost")) {
+                TextView cost = tv(String.format(Locale.US, "≈¥%.3f", v.optDouble("estimatedCost", 0)), 12.5f, 0xFF9A5B7F);
+                cost.setTypeface(Typeface.DEFAULT_BOLD);
+                row.addView(cost);
+            }
+            row.setAlpha(0f);
+            row.setTranslationY(dp(6));
+            videoBox.addView(row, lp(0, 0));
+            row.animate().alpha(1f).translationY(0f).setDuration(260).setStartDelay(i * 45).start();
+        }
     }
 
     private void renderChat(JSONObject recent) {

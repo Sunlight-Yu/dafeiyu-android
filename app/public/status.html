@@ -112,11 +112,6 @@
     <div id="decisionSub" class="sub"></div>
   </div>
 
-  <div class="card">
-    <h2>最近动态</h2>
-    <ul id="events"></ul>
-  </div>
-
   <button id="install" hidden>＋ 添加到桌面</button>
   <footer id="foot">每 5 秒自动刷新</footer>
 </div>
@@ -265,13 +260,6 @@ async function refresh() {
     $('decision').textContent = d.action ? d.action + ' — ' + (d.reason || '') : '还没有观看记录';
     $('decisionSub').textContent = (W.lastError ? '上次错误：' + W.lastError : '') +
       (d.reflection ? ' ｜ 反思：' + d.reflection : '');
-
-    // 最近动态：主服务 events + chat events
-    const all = [...(S.events || []).map(e => ({ ...e, src: '主' })), ...(C.events || []).map(e => ({ ...e, src: '私' }))]
-      .filter(e => e.message || e.type).sort((a, b) => (a.at || '') < (b.at || '') ? 1 : -1).slice(0, 8);
-    $('events').innerHTML = all.length ? all.map(e =>
-      '<li class="ev"><span class="t">' + hhmm(e.at) + '</span><span>' + esc(e.type || '') + (e.message ? ' · ' + esc(String(e.message).slice(0, 70)) : '') + '</span></li>'
-    ).join('') : '<li class="ev">暂无动态</li>';
 
     $('foot').textContent = '最后刷新 ' + new Date().toTimeString().slice(0,8) + ' · 状态实时刷新 / 数据 5 秒';
   } catch (err) {
