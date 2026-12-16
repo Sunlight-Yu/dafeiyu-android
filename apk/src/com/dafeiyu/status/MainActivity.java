@@ -540,7 +540,7 @@ public class MainActivity extends Activity {
 
         // 状态牌
         if (closedBySwitch) setPill("已关闭", AMBER_BG, AMBER_TX);
-        else if ("online".equals(pstatus) || "replying".equals(pstatus) || "seeing".equals(pstatus)) setPill(plabel, GREEN_BG, GREEN_TX);
+        else if ("online".equals(pstatus) || "replying".equals(pstatus) || "seeing".equals(pstatus) || "deferred".equals(pstatus)) setPill(plabel, GREEN_BG, GREEN_TX);
         else if ("offline".equals(pstatus)) setPill(plabel, GREY_BG, GREY_TX);
         else setPill(plabel, AMBER_BG, AMBER_TX);
 
@@ -548,7 +548,10 @@ public class MainActivity extends Activity {
         String d, dsub = "";
         String wphase = watch.optString("phase", "");
         boolean watchBusy = watchRunning && !"waiting".equals(wphase) && !"idle".equals(wphase);
-        if (watchBusy) {
+        if ("deferred".equals(pstatus)) {
+            d = "等会儿再回 · " + (preason == null || preason.isEmpty() ? "想安静一会儿" : preason);
+            dsub = "";
+        } else if (watchBusy) {
             d = "正在刷视频 · " + watch.optString("phase", "");
             JSONObject dec = watch.optJSONObject("lastDecision");
             if (dec != null) {

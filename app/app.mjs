@@ -119,7 +119,7 @@ export function createApiServer({ controller, config, personaMemory, watchServic
         const friendState = friendInteractions?.state?.();
         if (friendState?.enabled !== true) return true;
         const presence = interactionStatus({ friend: friendState, chat: chatService?.state(), share: shareService?.state(), comments: commentService?.state(), watch: watchService?.state(), modelReady: Boolean(config.apiKey) })?.presence;
-        return ['online', 'replying', 'seeing'].includes(presence?.status);
+        return ['online', 'replying', 'seeing', 'deferred'].includes(presence?.status);
       } catch { return false; }
     },
   });

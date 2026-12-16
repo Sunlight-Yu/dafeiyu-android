@@ -150,19 +150,12 @@ async function refresh() {
     // 在线状态
     const pres = I.presence || {};
     const pstatus = pres.status || 'attention';
-    setPill($('presence'), pstatus === 'online' ? 'on' : pstatus === 'replying' ? 'on' : 'warn',
+    setPill($('presence'), ['online', 'replying', 'seeing', 'deferred'].includes(pstatus) ? 'on' : 'warn',
       pres.label || (pstatus === 'online' ? '在线' : pstatus));
     $('presence').title = pres.reason || '';
     const chatReplying = pstatus === 'replying' || (C.contacts || []).some(c => c && c.pending && ['model', 'sending', 'outbound-wait', 'recovering'].includes(c.pending.phase));
     const chatSeeingPhase = !chatReplying && (pstatus === 'seeing' || (C.contacts || []).some(c => c && c.pending && ['reading', 'observing'].includes(c.pending.phase)));
-    // 事件层保持：最近一条 message.received 之后还没有 reply.sent → 视为“看到主人消息了”（最多 60 秒）
-    const chatEvents = (C.events || []).filter(e => e.type === 'message.received' || e.type === 'reply.sent');
-    const lastRecvAt = chatEvents.filter(e => e.type === 'message.received').reduce((m, e) => (!m || e.at > m) ? e.at : m, null);
-    const lastSentAt = chatEvents.filter(e => e.type === 'reply.sent').reduce((m, e) => (!m || e.at > m) ? e.at : m, null);
-    const awaitingReply = Boolean(lastRecvAt) && Date.now() - Date.parse(lastRecvAt) < 60_000 && (!lastSentAt || lastSentAt < lastRecvAt);
-    const chatSeeing = !chatReplying && (chatSeeingPhase || awaitingReply);
-    if (chatReplying) setPill($('presence'), 'on', '在线 · 正在回复');
-    else if (chatSeeing) setPill($('presence'), 'on', '在线 · 看到主人消息了');
+    const chatSeeing = !chatReplying && chatSeeingPhase;
     if (!W.running && !C.running && I.policy && I.policy.enabled === false) setPill($('presence'), 'warn', '已关闭');
 
     // 开关状态：开着→一键关闭；正在启动→按钮显示“正在启动…”；关着→一键启动
@@ -189,7 +182,10 @@ async function refresh() {
     const watching = !!W.running && !watchIdle;
     const chatOnline = !!C.running && pstatus === 'online';
     let doing, doingSub = '';
-    if (watching) {
+    if (pstatus === 'deferred') {
+      doing = '等会儿再回 · ' + (pres.reason || '想安静一会儿');
+      doingSub = '';
+    } else if (watching) {
       doing = '📺 正在刷视频 · ' + (W.phase || '');
       const d = W.lastDecision || {};
       doingSub = (d.action ? '刚判断：' + d.action + ' — ' : '') + (d.reason || '');

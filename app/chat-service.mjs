@@ -862,7 +862,7 @@ export class ChatService {
       this.persist(); this.log(notSent ? 'reply.not_sent' : 'delivery.uncertain', { recipientId: contact.id, failureCode: delivery?.failureCode || null, failureStage: delivery?.failureStage || null }); return delivery;
     }
     mark.status = 'ready'; mark.reason = ''; mark.context.push(imageDelivered ? { id: delivery.messageId, sender: 'outgoing', text: '', kind: 'image', media: { type: 'image', label: imageAsset.remark, understandingScope: 'confirmed-outgoing-public-sticker' } } : { id: delivery.messageId, sender: 'outgoing', text: reply.text }); mark.context = mark.context.slice(-12);
-    mark.seen.push(delivery.messageId); delete mark.pending; mark.sawIncomingAt = null; this.persist();
+    mark.seen.push(delivery.messageId); delete mark.pending; delete mark.deferCount; mark.sawIncomingAt = null; this.persist();
     this.log('reply.sent', { recipientId: contact.id, text: imageDelivered ? '' : reply.text, ...(imageDelivered?{mediaType:'image'}:{}), messageId: delivery.messageId, usage: reply.usage }); return delivery;
   }
   async poll() {
@@ -874,18 +874,19 @@ export class ChatService {
     try {
       const prioritized = [...this.policy.allowlist].sort((left, right) => Number(this.incomingPriority.has(right.id)) - Number(this.incomingPriority.has(left.id)));
       const dueBacklog=new Set(prioritized.filter(contact=>this.autoDue(this.watermarks.contacts[contact.id])).map(contact=>contact.id));
-      let toRead = new Set(prioritized.map(contact => contact.id));
+      const deferredWatch=new Set(prioritized.filter(contact=>this.watermarks.contacts[contact.id]?.pending?.phase==='deferred').map(contact=>contact.id));
+      let toRead = new Set([...prioritized.map(contact => contact.id), ...deferredWatch]);
       if (typeof this.browser.unreadCounts === 'function') {
         const now = Date.now(), fullScan = !this.lastFullScanAt || now - this.lastFullScanAt >= this.fullScanIntervalMs;
         if (fullScan) { this.lastFullScanAt = now; this.unreadProbeUnavailable = false; }
-        else if (this.unreadProbeUnavailable) { if(!dueBacklog.size)return;toRead=dueBacklog; }
+        else if (this.unreadProbeUnavailable) { if(!dueBacklog.size && !deferredWatch.size)return;toRead=new Set([...dueBacklog,...deferredWatch]); }
         else {
           try {
             const hints = await this.browser.unreadCounts(prioritized.map(contact => contact.id), { signal });
             if (hints.available === true && hints.counts && typeof hints.counts === 'object') {
               this.unreadProbeUnavailable = false;
               const unread = new Set(Object.entries(hints.counts).filter(([, count]) => Number(count) > 0).map(([id]) => id));
-              toRead = new Set([...this.incomingPriority, ...unread, ...dueBacklog]);
+              toRead = new Set([...this.incomingPriority, ...unread, ...dueBacklog, ...deferredWatch]);
               if (!toRead.size) return;
             } else { this.lastFullScanAt = now; this.unreadProbeUnavailable = true; }
           } catch { this.lastFullScanAt = now; this.unreadProbeUnavailable = true; }
@@ -934,6 +935,26 @@ export class ChatService {
               await this.deliverReply(contact, mark, { text: mark.pending.generatedText, usage: mark.pending.usage, stickerId: mark.pending.stickerId }, latest, signal, snapshot); continue;
             }
             this.queueSuperseded(contact, mark, mark.pending?.incoming || [], messages); this.persist();
+          }
+          if (mark.pending?.phase === 'deferred') {
+            const deferredPending = mark.pending;
+            const deferredIds = new Set((deferredPending.incoming || []).map(item => item?.id).filter(Boolean));
+            const due = Date.now() >= (Date.parse(deferredPending.retryAt) || 0);
+            const newer = deferredIds.size > 0 && messages.some(item => item.sender === 'incoming' && !mark.seen.includes(item.id) && !deferredIds.has(item.id));
+            if (deferredIds.size && (due || newer)) {
+              const stillPresent = [...deferredIds].some(id => messages.some(item => item.id === id));
+              if (stillPresent) {
+                mark.seen = mark.seen.filter(id => !deferredIds.has(id));
+                delete mark.pending;
+                delete mark.replyGeneration;
+                this.persist();
+              } else {
+                archivePending(mark, deferredPending, '等会儿再回的目标消息已离开可核实窗口，保留人工待答。');
+                delete mark.pending; delete mark.replyGeneration; delete mark.deferCount;
+                this.persist();
+                continue;
+              }
+            }
           }
           const seen = new Set(mark.seen);
           const retry = this.takeSuperseded(contact, messages), retried = retry.incoming; delete mark.retry;
@@ -1022,8 +1043,19 @@ export class ChatService {
           });
           mark.pending = { ...mark.pending, phase: 'model', at: new Date().toISOString() }; this.persist();
           const outputCatalog = this.outputAssets?.catalog() ?? [];
-          const reply = await this.agent.reply({ messages: replyContext, mediaObservations, outputCatalog, conversation: { displayName: contact.name, isGroup: contact.isGroup }, memoryScopeToken: bindMemoryContact(contact), signal }); signal.throwIfAborted();
+          const reply = await this.agent.reply({ messages: replyContext, mediaObservations, outputCatalog, conversation: { displayName: contact.name, isGroup: contact.isGroup }, memoryScopeToken: bindMemoryContact(contact), signal, allowLater: contact.isGroup !== true, mustReply: (mark.deferCount || 0) >= 2 }); signal.throwIfAborted();
           if(this.groupVideos&&contact.isGroup===true)for(const item of mediaMessages){const observed=mediaObservations.find(value=>value.messageId===item.id);if(observed)try{this.groupVideos.adoptReplyObservation(contact,item,observed,reply.text);}catch{this.log('group_video.note_unavailable',{recipientId:contact.id,code:'GROUP_VIDEO_JOURNAL_UNAVAILABLE'});}}
+          if (reply.later) {
+            const thought = String(reply.later.thought || '').trim().slice(0, 30) || '等会儿再回';
+            const seconds = Math.min(900, Math.max(60, Number(reply.later.seconds) || 180));
+            delete mark.replyGeneration;
+            mark.deferCount = (mark.deferCount || 0) + 1;
+            mark.pending = { ...mark.pending, phase: 'deferred', incoming: pendingIncoming, recoveryEvidence: evidence, at: new Date().toISOString(), thought, retryAt: new Date(Date.now() + seconds * 1000).toISOString(), deferCount: mark.deferCount };
+            mark.reason = '';
+            this.persist();
+            this.log('reply.deferred', { recipientId: contact.id, thought, retryAt: mark.pending.retryAt });
+            continue;
+          }
           mark.pending.generatedText = reply.text; if(reply.stickerId)mark.pending.stickerId=reply.stickerId; this.persist();
           // 生成期间若用户已经回复，或对方又发消息，跳过本次发送。
           const latestSnapshot = await this.browser.readConversation(contact.id, { allowed: true, signal, weak: ['manual', 'existing-conversation', 'existing-group'].includes(contact.authorizationKind), backgroundOnly: true }); signal.throwIfAborted();
