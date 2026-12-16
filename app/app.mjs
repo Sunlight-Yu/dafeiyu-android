@@ -334,6 +334,7 @@ export function createApiServer({ controller, config, personaMemory, watchServic
           let prev = null;
           try { prev = JSON.parse(await fs.readFile(sleepFile, 'utf8'))?.prev || null; } catch {}
           if (prev?.comments === true) { try { await commentService.configure({ enabled: true }, { explicit: true }); result.steps.push('自主评论'); } catch {} }
+          try { if (chatService?.state?.()?.running !== true) { const opening = controller.openBrowser({ signal: AbortSignal.timeout(90_000) }); opening?.catch?.(() => {}); result.steps.push('专用浏览器'); } } catch (error) {}
           const quickly = async (promise, ms) => { promise?.catch?.(() => {}); await Promise.race([promise, new Promise(resolve => setTimeout(resolve, ms))]).catch(() => {}); };
           try { await quickly(friendInteractions.configure({ enabled: true }, { explicit: true }), 700); result.steps.push('私信互动'); } catch (error) { result.chatError = String(error?.message || error).slice(0, 120); }
           try { await quickly(watchSchedule.configure({ enabled: true }, { explicit: true }), 700); result.steps.push('自动观看'); } catch (error) { result.watchError = String(error?.message || error).slice(0, 120); }
@@ -763,7 +764,7 @@ export async function startApiServer({ port = Number(process.env.DOUYIN_API_PORT
       try {
         let reasonText = chatService?.state?.()?.contacts?.[0]?.reason || '';
         try {
-          const friendState = friendInteractions.state();
+          const friendState = server.friendInteractions.state();
           const snap = interactionStatus({ friend: friendState, chat: chatService?.state(), share: shareService?.state(), comments: commentService?.state(), watch: watchService?.state(), modelReady: Boolean(config.apiKey) });
           reasonText = [snap.presence?.reason || '', reasonText].filter(Boolean).join(' ');
         } catch {}
@@ -787,19 +788,19 @@ export async function startApiServer({ port = Number(process.env.DOUYIN_API_PORT
         await new Promise(resolve => setTimeout(resolve, 2000));
         let prepared = false;
         for (let attempt = 0; attempt < 4 && !prepared; attempt += 1) {
-          try { await friendInteractions.prepareChat(); prepared = true; }
+          try { await server.friendInteractions.prepareChat(); prepared = true; }
           catch (error) { await new Promise(resolve => setTimeout(resolve, 3000)); }
         }
         if (prepared) {
           try {
-            await friendInteractions.configure({ enabled: false }, { explicit: true });
+            await server.friendInteractions.configure({ enabled: false }, { explicit: true });
             await new Promise(resolve => setTimeout(resolve, 1500));
-            await friendInteractions.configure({ enabled: true }, { explicit: true });
+            await server.friendInteractions.configure({ enabled: true }, { explicit: true });
           } catch {}
         }
       } catch {}
       finally { restartingBrowser = false; }
-    }, 25_000);
+    }, 12_000);
     browserHealTimer.unref?.();
     server.addShutdownHook(() => { clearInterval(browserHealTimer); });
 
