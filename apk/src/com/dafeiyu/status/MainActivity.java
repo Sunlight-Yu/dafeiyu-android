@@ -188,17 +188,35 @@ public class MainActivity extends Activity {
     }
 
     private void refreshNow() {
+        Snap s = new Snap();
+        boolean quickOk = false;
         try {
-            Snap s = new Snap();
             s.inter = new JSONObject(api("/api/interactions/state", "GET", null, 10000));
             s.chat = new JSONObject(api("/api/chat/state", "GET", null, 10000));
             s.watch = new JSONObject(api("/api/watch/state", "GET", null, 10000));
             s.video = new JSONObject(api("/api/video/status", "GET", null, 10000));
-            s.bill = new JSONObject(api("/api/billing", "GET", null, 20000));
-            s.recent = new JSONObject(api("/api/chat/recent", "GET", null, 20000));
-            snap = s;
-            lastError = "";
+            quickOk = true;
         } catch (Exception e) { lastError = String.valueOf(e.getMessage()); }
+        Snap old = snap;
+        if (old != null) {
+            if (s.inter == null) s.inter = old.inter;
+            if (s.chat == null) s.chat = old.chat;
+            if (s.watch == null) s.watch = old.watch;
+            if (s.video == null) s.video = old.video;
+            s.bill = old.bill; s.recent = old.recent;
+        }
+        Snap cur = s;
+        if (quickOk || old == null) { snap = cur; }
+        ui.post(new Runnable() { public void run() { render(); } });
+        // 慢数据（余额 15 分钟缓存、最近对话读会话）单独取，不拖慢状态显示
+        try {
+            JSONObject b = new JSONObject(api("/api/billing", "GET", null, 20000));
+            JSONObject r = new JSONObject(api("/api/chat/recent", "GET", null, 20000));
+            Snap n = new Snap();
+            Snap base = snap != null ? snap : cur;
+            n.inter = base.inter; n.chat = base.chat; n.watch = base.watch; n.video = base.video; n.bill = b; n.recent = r;
+            snap = n;
+        } catch (Exception e) { /* 慢数据失败不影响状态显示 */ }
         ui.post(new Runnable() { public void run() { render(); } });
     }
 

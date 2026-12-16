@@ -58,7 +58,8 @@ export function interactionPresence({chat={},share={},watch={},modelReady=false,
     if (available.length+isolated.length!==selected.length) return result('preparing',false,'准备中','正在核对所选会话的接收状态。');
     if (available.some(item=>!freshAt(item.lastCheckedAt,checkMaxAge+1))) return result('attention',false,'消息检查延迟','尚未及时完成许可会话检查，暂不能确认在线。');
 
-    const seeing = contacts.some(item => ['reading', 'observing'].includes(item.pending?.phase));
+    const sawRecent = contacts.some(item => item.sawIncomingAt && Number.isFinite(timeOf(item.sawIncomingAt)) && now - timeOf(item.sawIncomingAt) < 60_000);
+    const seeing = contacts.some(item => ['reading', 'observing'].includes(item.pending?.phase)) || sawRecent;
     const generating = contacts.some(item => ['model', 'sending', 'outbound-wait', 'recovering'].includes(item.pending?.phase));
     if (seeing && !generating && !hasAutomatic) return result('seeing', true, '在线 · 看到主人消息了', '已收到主人消息，正在查看。');
     if (hasAutomatic || pending.length || countOf(chat.recovery?.recoverableCount)>0) return result('replying',true,'在线 · 正在回复','正在处理许可会话的消息。');
