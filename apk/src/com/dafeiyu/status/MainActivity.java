@@ -36,11 +36,11 @@ import java.util.TimeZone;
 /** 大肥鱼女仆看板：原生界面，直连本机 3218 接口，/api/live 长轮询实时刷新。 */
 public class MainActivity extends Activity {
     private static final String BASE = "http://127.0.0.1:3218";
-    private static final int BG1 = 0xFFFFF8FC, BG2 = 0xFFFFEDF6, CARD = 0xFFFFFFFF, BORDER = 0xFFFFD6E8;
-    private static final int TEXT = 0xFF4A364C, SUB = 0xFFA98CA8, PINK = 0xFFFF6BA6, NAVY = 0xFF4C4F8A;
-    private static final int GREEN_BG = 0xFFE0F7EC, GREEN_TX = 0xFF2E8B62;
-    private static final int AMBER_BG = 0xFFFFF1DC, AMBER_TX = 0xFFB07717;
-    private static final int GREY_BG = 0xFFF0E6F0, GREY_TX = 0xFF8D7A91;
+    private static final int BG1 = 0xFFF7F5FA, BG2 = 0xFFF2EFF7, CARD = 0xFFFFFFFF, BORDER = 0xFFECE7F3;
+    private static final int TEXT = 0xFF2F2C3A, SUB = 0xFF8C8698, PINK = 0xFFE86A9A, NAVY = 0xFF5A5F94;
+    private static final int GREEN_BG = 0xFFE7F6EE, GREEN_TX = 0xFF2E8B62;
+    private static final int AMBER_BG = 0xFFFFF4DE, AMBER_TX = 0xFFA26E1B;
+    private static final int GREY_BG = 0xFFF1EFF5, GREY_TX = 0xFF8D8798;
 
     private TextView pill, doing, doingSub, req, reqSub, min, minSub, balance, balanceSub;
     private LinearLayout chatBox;
@@ -101,53 +101,50 @@ public class MainActivity extends Activity {
         header.setGravity(Gravity.CENTER_VERTICAL);
         ImageView avatar = new ImageView(this);
         avatar.setImageResource(R.drawable.avatar);
-        avatar.setLayoutParams(new LinearLayout.LayoutParams(dp(66), dp(66)));
+        avatar.setLayoutParams(new LinearLayout.LayoutParams(dp(46), dp(46)));
         header.addView(avatar);
         LinearLayout names = new LinearLayout(this);
         names.setOrientation(LinearLayout.VERTICAL);
-        names.setPadding(dp(12), 0, 0, 0);
-        TextView title = tv("大肥鱼", 25, TEXT);
+        names.setPadding(dp(10), 0, 0, 0);
+        TextView title = tv("大肥鱼", 21, TEXT);
         title.setTypeface(Typeface.DEFAULT_BOLD);
         names.addView(title);
-        names.addView(tv("🎀 主人的专属小女仆 🎀", 12.5f, PINK));
+        names.addView(tv("主人的小女仆", 11.5f, SUB));
         header.addView(names, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
-        pill = tv("● 连接中…", 11, GREY_TX);
+        pill = tv("连接中…", 11, GREY_TX);
         pill.setPadding(dp(10), dp(5), dp(10), dp(5));
         pill.setBackground(roundBg(GREY_BG, 99, 0));
         header.addView(pill);
         root.addView(header, lp(0, 8));
 
-        TextView ribbon = tv("⋆｡°✩ ───── 女仆营业中 ───── ✩°｡⋆", 11, 0xFFD28FB8);
-        ribbon.setGravity(Gravity.CENTER);
-        root.addView(ribbon, lp(0, 10));
 
         // 现在在干嘛
         LinearLayout now = card();
-        now.addView(section("🐟 女仆现在在干嘛"));
+        now.addView(section("现在在干嘛"));
         doing = tv("…", 21, TEXT);
         doing.setTypeface(Typeface.DEFAULT_BOLD);
         now.addView(doing, lp(7, 0));
         doingSub = tv("", 12.5f, SUB);
         now.addView(doingSub, lp(5, 0));
         wake = new Button(this);
-        wake.setText("🌞 一键启动");
+        wake.setText("一键启动");
         wake.setAllCaps(false);
         wake.setTextSize(16);
         wake.setTextColor(Color.WHITE);
         wake.setTypeface(Typeface.DEFAULT_BOLD);
-        GradientDrawable wg = new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, new int[]{0xFFFF9BC8, 0xFFFF6BA6});
+        GradientDrawable wg = new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, new int[]{0xFFEE8FB5, 0xFFE86A9A});
         wg.setCornerRadius(dp(16));
         wake.setBackground(wg);
         wake.setElevation(dp(2));
-        wake.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { toggle("/api/wake", "🎀 启动中…"); } });
+        wake.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { toggle("/api/wake", "启动中…"); } });
         now.addView(wake, lp(12, 0));
         sleep = new Button(this);
-        sleep.setText("⏹ 一键关闭");
+        sleep.setText("一键关闭");
         sleep.setAllCaps(false);
         sleep.setTextSize(15);
-        sleep.setTextColor(0xFFD9534F);
-        sleep.setBackground(roundBg(0xFFFFE9EE, 16, 0xFFFFC2CC));
-        sleep.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { toggle("/api/sleep", "💤 关闭中…"); } });
+        sleep.setTextColor(0xFFB2576E);
+        sleep.setBackground(roundBg(0xFFF7EEF3, 16, 0xFFEADCE5));
+        sleep.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { toggle("/api/sleep", "关闭中…"); } });
         now.addView(sleep, lp(9, 0));
         root.addView(now, lp(0, 12));
 
@@ -155,12 +152,12 @@ public class MainActivity extends Activity {
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);
         LinearLayout reqCard = card();
-        reqCard.addView(section("💌 今日请求"));
+        reqCard.addView(section("今日请求"));
         req = tv("-", 21, TEXT);
         reqCard.addView(req, lp(6, 0));
         reqBar = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
         reqBar.setMax(100);
-        reqBar.setProgressTintList(ColorStateList.valueOf(PINK));
+        reqBar.setProgressTintList(ColorStateList.valueOf(0xFFE8A0BC));
         reqBar.setLayoutParams(new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(8)));
         reqBar.setPadding(0, 0, 0, 0);
         reqCard.addView(reqBar, lp(8, 0));
@@ -170,12 +167,12 @@ public class MainActivity extends Activity {
         lpw.rightMargin = dp(5);
         row.addView(reqCard, lpw);
         LinearLayout minCard = card();
-        minCard.addView(section("📺 今日观看"));
+        minCard.addView(section("今日观看"));
         min = tv("-", 21, TEXT);
         minCard.addView(min, lp(6, 0));
         minBar = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
         minBar.setMax(100);
-        minBar.setProgressTintList(ColorStateList.valueOf(0xFF8C9EFF));
+        minBar.setProgressTintList(ColorStateList.valueOf(0xFFA9A7E2));
         minBar.setLayoutParams(new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(8)));
         minBar.setPadding(0, 0, 0, 0);
         minCard.addView(minBar, lp(8, 0));
@@ -188,7 +185,7 @@ public class MainActivity extends Activity {
 
         // 最近对话
         LinearLayout chatCard = card();
-        chatCard.addView(section("💬 最近对话"));
+        chatCard.addView(section("最近对话"));
         chatBox = new LinearLayout(this);
         chatBox.setOrientation(LinearLayout.VERTICAL);
         chatCard.addView(chatBox, lp(7, 0));
@@ -196,7 +193,7 @@ public class MainActivity extends Activity {
 
         // 余额
         LinearLayout billCard = card();
-        billCard.addView(section("🍰 余额 · 每 15 分钟更新"));
+        billCard.addView(section("余额"));
         balance = tv("¥-", 22, TEXT);
         balance.setTypeface(Typeface.DEFAULT_BOLD);
         billCard.addView(balance, lp(6, 0));
@@ -204,9 +201,6 @@ public class MainActivity extends Activity {
         billCard.addView(balanceSub, lp(5, 0));
         root.addView(billCard, lp(0, 12));
 
-        TextView foot = tv("🐟 大肥鱼女仆咖啡厅 · 24 小时为主人营业 🐟", 11, 0xFFC79DBB);
-        foot.setGravity(Gravity.CENTER);
-        root.addView(foot, lp(4, 0));
 
         setContentView(scroll);
     }
@@ -282,8 +276,8 @@ public class MainActivity extends Activity {
     private void render() {
         Snap s = snap;
         if (s == null) {
-            setPill("● 离线", GREY_BG, GREY_TX);
-            doing.setText("⛔ 连不上大肥鱼服务");
+            setPill("离线", GREY_BG, GREY_TX);
+            doing.setText("连不上服务");
             doingSub.setText(lastError == null ? "" : lastError);
             return;
         }
@@ -325,26 +319,26 @@ public class MainActivity extends Activity {
             && (chatStarting || "preparing".equals(pstatus));
 
         // 状态牌
-        if (closedBySwitch) setPill("● 已关闭", AMBER_BG, AMBER_TX);
-        else if ("online".equals(pstatus) || "replying".equals(pstatus) || "seeing".equals(pstatus)) setPill("● " + plabel, GREEN_BG, GREEN_TX);
-        else if ("offline".equals(pstatus)) setPill("● " + plabel, GREY_BG, GREY_TX);
-        else setPill("● " + plabel, AMBER_BG, AMBER_TX);
+        if (closedBySwitch) setPill("已关闭", AMBER_BG, AMBER_TX);
+        else if ("online".equals(pstatus) || "replying".equals(pstatus) || "seeing".equals(pstatus)) setPill(plabel, GREEN_BG, GREEN_TX);
+        else if ("offline".equals(pstatus)) setPill(plabel, GREY_BG, GREY_TX);
+        else setPill(plabel, AMBER_BG, AMBER_TX);
 
         // 现在在干嘛
         String d, dsub = "";
         if (watchRunning) {
-            d = "🎬 女仆刷视频中 · " + watch.optString("phase", "");
+            d = "正在刷视频 · " + watch.optString("phase", "");
             JSONObject dec = watch.optJSONObject("lastDecision");
             if (dec != null) {
                 String action = dec.optString("action", "");
                 dsub = (action.isEmpty() ? "" : "刚判断：" + action + " — ") + dec.optString("reason", "");
             }
-        } else if (chatReplying) { d = "💬 正在回复主人…"; dsub = "在线 · 正在回复"; }
-        else if (chatSeeing) { d = "👀 看到主人消息了"; dsub = "在线 · 看到主人消息了"; }
-        else if (chatOnline) { d = "💬 在线聊天 · 等主人发消息"; dsub = plabel; }
-        else if (closedBySwitch) { d = "🌙 女仆下班中（已关闭所有服务）"; dsub = "主人想我了就点“一键启动”～"; }
-        else if (chatRunning) { d = "😴 在线待命"; dsub = preason; }
-        else { d = "⛔ 私信服务未运行"; dsub = preason; }
+        } else if (chatReplying) { d = "正在回复…"; dsub = "在线 · 正在回复"; }
+        else if (chatSeeing) { d = "看到主人消息了"; dsub = "在线 · 看到主人消息了"; }
+        else if (chatOnline) { d = "在线聊天 · 等主人发消息"; dsub = plabel; }
+        else if (closedBySwitch) { d = "已关闭所有服务"; dsub = "点“一键启动”可以叫醒她"; }
+        else if (chatRunning) { d = "在线待命"; dsub = preason; }
+        else { d = "私信服务未运行"; dsub = preason; }
         doing.setText(d);
         doingSub.setText(dsub);
 
@@ -352,13 +346,13 @@ public class MainActivity extends Activity {
         boolean active = watchRunning || chatRunning;
         if (active) {
             wake.setVisibility(View.GONE); sleep.setVisibility(View.VISIBLE);
-            sleep.setEnabled(true); sleep.setText("⏹ 一键关闭");
+            sleep.setEnabled(true); sleep.setText("一键关闭");
         } else if (starting) {
             wake.setVisibility(View.VISIBLE); sleep.setVisibility(View.GONE);
-            wake.setEnabled(false); wake.setText("🎀 正在启动…");
+            wake.setEnabled(false); wake.setText("正在启动…");
         } else {
             wake.setVisibility(View.VISIBLE); sleep.setVisibility(View.GONE);
-            wake.setEnabled(true); wake.setText("🌞 一键启动");
+            wake.setEnabled(true); wake.setText("一键启动");
         }
 
         // 额度
@@ -409,7 +403,7 @@ public class MainActivity extends Activity {
         lastChatKey = key.toString();
         chatBox.removeAllViews();
         if (messages == null || messages.length() == 0) {
-            TextView empty = tv("暂时没有新对话 💭", 13, SUB);
+            TextView empty = tv("暂时没有新对话", 13, SUB);
             chatBox.addView(empty, lp(2, 2));
             return;
         }
@@ -431,7 +425,7 @@ public class MainActivity extends Activity {
             TextView tvTime = tv(time, 11, 0xFFC3AFC6);
             tvTime.setLayoutParams(new LinearLayout.LayoutParams(dp(46), LinearLayout.LayoutParams.WRAP_CONTENT));
             line.addView(tvTime);
-            TextView body = tv((mine ? "🐟 小鱼：" : "👑 主人：") + text, 13, mine ? NAVY : 0xFFD0578F);
+            TextView body = tv((mine ? "小鱼：" : "主人：") + text, 13, mine ? NAVY : 0xFFC24F7E);
             line.addView(body, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
             if (!first) line.setPadding(0, dp(6), 0, 0);
             first = false;
