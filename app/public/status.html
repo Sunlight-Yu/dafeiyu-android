@@ -43,6 +43,8 @@
   .err { color: #f87171; font-size: 12px; }
   footer { text-align: center; color: #5b6380; font-size: 11px; margin-top: 6px; }
   #install { display: block; width: 100%; margin: 4px 0 10px; padding: 10px; border-radius: 12px; border: 1px solid #2f6bff; background: #16213f; color: #cfe0ff; font-size: 14px; }
+  #wake { display: block; width: 100%; margin-top: 10px; padding: 12px; border-radius: 12px; border: 0; background: linear-gradient(90deg,#2f6bff,#4ade80); color: #08111f; font-size: 15px; font-weight: 700; }
+  #wake:disabled { opacity: .6; }
 </style>
 </head>
 <body>
@@ -57,6 +59,7 @@
     <h2>现在在干嘛</h2>
     <div id="doing" class="big">…</div>
     <div id="doingSub" class="sub"></div>
+    <button id="wake">🌞 一键唤醒</button>
   </div>
 
   <div class="row">
@@ -212,7 +215,11 @@ async function refresh() {
       const rows = R.messages.slice(-8).map(m => {
         const mine = m.sender === 'outgoing';
         const t = m.at ? (isNaN(new Date(m.at)) ? String(m.at) : hhmm(m.at)) : '';
-        return '<li class="ev"><span class="t">' + esc(t) + '</span><span class="' + (mine ? 'fishline' : 'you') + '">' + (mine ? '小鱼：' : '主人：') + esc(m.text || '') + '</span></li>';
+        let body = m.text || '';
+        if (!body && (m.kind === 'video' || m.kind === 'image' || m.kind === 'emoji' || m.kind === 'voice')) {
+          body = m.kind === 'video' ? ('🎬 转发了视频' + (m.mediaAuthor ? '（@' + m.mediaAuthor + '）' : '')) : ({image:'🖼️ 图片',emoji:'😀 表情',voice:'🎤 语音'})[m.kind];
+        }
+        return '<li class="ev"><span class="t">' + esc(t) + '</span><span class="' + (mine ? 'fishline' : 'you') + '">' + (mine ? '小鱼：' : '主人：') + esc(body || '（消息）') + '</span></li>';
       }).reverse();
       $('chat').innerHTML = rows.join('');
     } else {
@@ -244,6 +251,20 @@ window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); instal
 const ib = $('install');
 if (ib) ib.addEventListener('click', async () => { if (!installPrompt) return; installPrompt.prompt(); await installPrompt.userChoice; installPrompt = null; ib.hidden = true; });
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
+async function apiPost(path, body) {
+  const r = await fetch(path, { method: 'POST', headers: { ...(token ? { 'x-session-token': token } : {}), 'content-type': 'application/json' }, body: JSON.stringify(body || {}) });
+  if (r.status === 403) { try { await boot(); } catch {} return apiPost(path, body); }
+  const text = await r.text(); let data = null; try { data = JSON.parse(text); } catch {}
+  if (!r.ok) throw new Error((data && data.error) || ('HTTP ' + r.status));
+  return data;
+}
+const wb = $('wake');
+if (wb) wb.addEventListener('click', async () => {
+  wb.disabled = true; wb.textContent = '叫醒中…';
+  try { const res = await apiPost('/api/wake', {}); wb.textContent = res.ok ? '已唤醒 ✓' : ('失败：' + String(res.error || '').slice(0, 20)); }
+  catch (err) { wb.textContent = '唤醒失败：' + String(err.message || err).slice(0, 20); }
+  setTimeout(() => { wb.disabled = false; wb.textContent = '🌞 一键唤醒'; }, 2500);
+});
 refresh();
 setInterval(refresh, 5000);
 </script>

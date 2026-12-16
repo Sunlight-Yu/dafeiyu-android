@@ -109,8 +109,16 @@ export function createApiServer({ controller, config, personaMemory, watchServic
   watchSchedule ??= new ScheduledWatch({ stateDir, source: 'api', getVideoLimits: async () => videoLimits, getWatchState: async () => watchService?.state(), recoverRound: async () => watchService?.recoverExitedRun?.(), stopWatch: async () => watchService?.stop({explicit:true}), startRound: async ({signal}) => { signal.throwIfAborted(); return watchService.start({startSession:true},{explicit:true}); } });
   friendInteractions ??= new FriendInteractions({ stateDir, getChat:()=>chatService, getShare:()=>shareService, getSpark:()=>sparkService, modelReady:()=>Boolean(config.apiKey) });
   const interactionSnapshot = () => { const friend=friendInteractions.state(); return interactionStatus({friend,chat:chatService?.state(),share:shareService?.state(),comments:commentService?.state(),watch:watchService?.state(),modelReady:Boolean(config.apiKey)}); };
-  const noteSender = createNoteSender({ chatService, friendInteractions });
+  const noteSentAt = new Map();
+  const noteSenderCore = createNoteSender({ chatService, friendInteractions });
+  const noteSender = async (recipientId, text) => {
+    const result = await noteSenderCore(recipientId, text);
+    if (result?.sent && typeof text === 'string') noteSentAt.set(text.replace(/\s+/g, ' ').trim().slice(0, 200), Date.now());
+    return result;
+  };
   let chatRecentCache = { at: 0, messages: [] };
+  const chatRecentSeenAt = new Map();
+  let chatRecentSeeded = false;
   const usageSnapshot = () => { const watch=watchService?.state(),chat=chatService?.state(),pendingChat=chat?.contacts?.filter(item=>item.pending?.phase==='model').length||0; return {...usageLedger.state(),checkedAt:new Date().toISOString(),inProgress:{watch:watch?.pendingRequests||0,chat:pendingChat,total:(watch?.pendingRequests||0)+pendingChat},videoDaily:videoLimits?.state().daily||null}; };
   const diagnostics = new DiagnosticsService({ source: 'api', controller, modeService, videoLimits, watchService, watchSchedule, optionsService, usageLedger,
     modelConfigured: () => Boolean(config.apiKey), paths: { ...resolveRuntimePaths(), stateDir },
@@ -273,6 +281,19 @@ export function createApiServer({ controller, config, personaMemory, watchServic
         try { return reply(response, 200, await controller.openBrowser({ signal: AbortSignal.any([abort.signal, AbortSignal.timeout(75_000)]) })); }
         finally { response.removeListener('close', closed); if (browserAbort === abort) browserAbort = null; }
       }
+      if (request.method === 'POST' && url.pathname === '/api/wake') {
+        const body = await readJson(request);
+            if (Object.keys(body).length) return reply(response, 400, { error: '一键唤醒不接受参数。' });
+            const result = { ok: true, steps: [] };
+            try {
+              if (friendInteractions?.state?.().enabled !== true) { await friendInteractions.configure({ enabled: true }, { explicit: true }); result.steps.push('私信互动'); }
+              if (watchSchedule?.state?.().policy?.enabled !== true) { await watchSchedule.configure({ enabled: true }, { explicit: true }); result.steps.push('自动观看'); }
+              try { if (shareService && shareService.state?.().enabled !== true) { await shareService.configure({ enabled: true }, { explicit: true }); result.steps.push('自主分享'); } } catch (error) { result.shareError = String(error?.message || error).slice(0, 120); }
+              const pendingTick = watchSchedule?.tick?.(); if (pendingTick?.catch) pendingTick.catch(() => {});
+              result.watching = watchService.state().status;
+            } catch (error) { result.ok = false; result.error = String(error?.message || error).slice(0, 160); }
+            return reply(response, result.ok ? 200 : 409, result);
+      }
       if (url.pathname.startsWith('/api/watch/')) {
         if (!watchService) return reply(response, 503, { error: '自主观看模块尚未就绪。' });
         if (request.method === 'GET' && url.pathname === '/api/watch/schedule') return reply(response,200,watchSchedule.state());
@@ -391,12 +412,58 @@ export function createApiServer({ controller, config, personaMemory, watchServic
             if (now - chatRecentCache.at > 8000) {
               try {
                 const snapshot = await chatService.readConversation(contact.id, { signal: AbortSignal.timeout(20000) });
-                const list = (snapshot.messages || []).slice(-12).map((message) => ({
-                  id: message.id,
-                  sender: message.sender || message.direction || 'unknown',
-                  text: typeof message.text === 'string' ? message.text.slice(0, 300) : '',
-                  at: message.timestamp || message.at || null,
-                }));
+                const receivedAt = new Map(), receivedTextAt = new Map(), sentTextAt = new Map();
+                for (const event of chatService.state()?.events || []) {
+                  if (event.type === 'message.received') for (const item of event.messages || []) {
+                    if (item?.id) receivedAt.set(item.id, event.at);
+                    if (item?.text) receivedTextAt.set(String(item.text).trim(), event.at);
+                  }
+                  if (event.type === 'reply.sent' && event.text) sentTextAt.set(String(event.text).trim(), event.at);
+                }
+                for (const message of snapshot.messages || []) { if (!chatRecentSeenAt.has(message.id)) chatRecentSeenAt.set(message.id, chatRecentSeeded ? Date.now() : 0); }
+                chatRecentSeeded = true;
+                const cardAt = new Map();
+                try { for (const op of shareService?.state?.()?.recent || []) { const t = op.completedAt || op.startedAt; if (op.videoId && t) cardAt.set(String(op.videoId), t); } } catch {}
+                const norm = (value) => (value == null ? null : (typeof value === 'number' ? new Date(value).toISOString() : value));
+                const list = (snapshot.messages || []).slice(-12).map((message) => {
+                  const txt = String(message.text || '').trim();
+                  const cardTime = message.media?.videoId ? cardAt.get(String(message.media.videoId)) : null;
+                  const seenMs = chatRecentSeenAt.get(message.id) || 0;
+                  const guessMs = (label) => {
+                    const text = String(label || '').trim();
+                    const minutes = text.match(/^(\d+)\s*分钟前$/); if (minutes) return now - Number(minutes[1]) * 60000;
+                    const hours = text.match(/^(\d+)\s*小时前$/); if (hours) return now - Number(hours[1]) * 3600000;
+                    if (text === '刚刚') return now;
+                    const parsed = Date.parse(text);
+                    return Number.isFinite(parsed) ? parsed : null;
+                  };
+                  const choices = [
+                    ['event', receivedAt.get(message.id) || receivedTextAt.get(txt) || sentTextAt.get(txt)],
+                    ['card', cardTime],
+                    ['send', txt ? noteSentAt.get(txt) : null],
+                    ['seen', seenMs ? new Date(seenMs).toISOString() : null],
+                    ['dom', guessMs(message.timestamp || message.at)],
+                  ];
+                  const picked = choices.find(([, value]) => value) || ['none', null];
+                  return {
+                    id: message.id,
+                    sender: message.sender || message.direction || 'unknown',
+                    text: typeof message.text === 'string' ? message.text.slice(0, 300) : '',
+                    kind: message.kind || null,
+                    mediaAuthor: message.media?.author || null,
+                    mediaTitle: message.media?.title || null,
+                    mediaVideoId: message.media?.videoId || null,
+                    at: norm(picked[1]),
+                    atSource: picked[0],
+                  };
+                });
+                // 旧消息（只有抖音分组标签那种）按顺序补一个合理时间：不早于上一条，保持递增。
+                let lastMs = 0;
+                for (const item of list) {
+                  const ms = item.at ? Date.parse(item.at) : NaN;
+                  if (!Number.isFinite(ms)) { if (lastMs) { item.at = new Date(lastMs).toISOString(); item.atSource = 'fill'; } continue; }
+                  if (lastMs && ms < lastMs) { item.at = new Date(lastMs).toISOString(); item.atSource = 'fill'; } else lastMs = ms;
+                }
                 chatRecentCache = { at: now, messages: list };
               } catch (error) { chatRecentCache = { ...chatRecentCache, at: now, error: String(error?.message || error).slice(0, 120) }; }
             }
@@ -693,11 +760,27 @@ export async function startApiServer({ port = Number(process.env.DOUYIN_API_PORT
         const allow = chatService?.state?.()?.policy?.allowlist || [];
         const recipient = allow.find(item => item && typeof item.id === 'string');
         if (!recipient) return;
-        const result = await server.noteSender?.(recipient.id, '刚看到一个挺有意思的视频：' + text);
+        // 让模型把观看判断改写成一句自然口语（不像模板）
+        let spoken = '';
+        try {
+          if (config.apiKey) {
+            const video = watchService?.state?.()?.currentVideo || {};
+            const prompt = `你是“小鱼”，一个爱刷抖音的普通女生。你刚看完一个视频${video.title ? '「' + String(video.title).slice(0, 80) + '」' : ''}${video.author ? '（作者：' + String(video.author).slice(0, 30) + '）' : ''}。\n你当时的感受：${String(decision.reason || '').slice(0, 200)}\n画面补充：${String(decision.reflection || '').slice(0, 200)}\n请用第一人称、口语化地说一句你的真实想法（15~45 字），像跟朋友随口聊那样；不要用“刚看到一个视频”这类开头，不要说“观察/采样/帧”这些词，不要编造没看到的画面。只输出这句话。`;
+            for (let attempt = 0; attempt < 2 && !spoken; attempt += 1) {
+              const response = await fetch(config.baseUrl + '/chat/completions', { method: 'POST', headers: { 'content-type': 'application/json', Authorization: 'Bearer ' + config.apiKey }, body: JSON.stringify({ model: config.model, messages: [{ role: 'user', content: prompt }], temperature: 0.9, max_tokens: 400 }), signal: AbortSignal.timeout(30000) });
+              const data = await response.json();
+              const choice = data?.choices?.[0];
+              const candidate = String(choice?.message?.content || '').replace(/\s+/g, ' ').replace(/^["“”\s]+|["“”\s]+$/g, '').trim();
+              // 只接受完整的一句：finish_reason 不是 length（防截断）、8~80 字、有句末标点、别用“刚看到”开头
+              if (choice?.finish_reason !== 'length' && candidate.length >= 8 && candidate.length <= 80 && !/^(刚看到|看到一个)/.test(candidate) && /[。！？!?～…]$/.test(candidate)) spoken = candidate;
+            }
+          }
+        } catch {}
+        const result = await server.noteSender?.(recipient.id, spoken || text);
         if (result?.sent) {
           saved.lastKey = key; saved.sentAt = now; saved.count += 1;
           await saveThought(saved);
-          console.log('大肥鱼主动感想已发送：' + text.slice(0, 60));
+          console.log('大肥鱼主动感想已发送：' + (spoken || text).slice(0, 80));
         } else if (result) {
           console.log('大肥鱼主动感想未发出：' + String(result.reason || '').slice(0, 80));
         }
