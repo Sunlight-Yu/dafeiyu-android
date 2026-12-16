@@ -158,7 +158,13 @@ async function refresh() {
       pres.label || (pstatus === 'online' ? '在线' : pstatus));
     $('presence').title = pres.reason || '';
     const chatReplying = pstatus === 'replying' || (C.contacts || []).some(c => c && c.pending && ['model', 'sending', 'outbound-wait', 'recovering'].includes(c.pending.phase));
-    const chatSeeing = !chatReplying && (pstatus === 'seeing' || (C.contacts || []).some(c => c && c.pending && ['reading', 'observing'].includes(c.pending.phase)));
+    const chatSeeingPhase = !chatReplying && (pstatus === 'seeing' || (C.contacts || []).some(c => c && c.pending && ['reading', 'observing'].includes(c.pending.phase)));
+    // 事件层保持：最近一条 message.received 之后还没有 reply.sent → 视为“看到主人消息了”（最多 60 秒）
+    const chatEvents = (C.events || []).filter(e => e.type === 'message.received' || e.type === 'reply.sent');
+    const lastRecvAt = chatEvents.filter(e => e.type === 'message.received').reduce((m, e) => (!m || e.at > m) ? e.at : m, null);
+    const lastSentAt = chatEvents.filter(e => e.type === 'reply.sent').reduce((m, e) => (!m || e.at > m) ? e.at : m, null);
+    const awaitingReply = Boolean(lastRecvAt) && Date.now() - Date.parse(lastRecvAt) < 60_000 && (!lastSentAt || lastSentAt < lastRecvAt);
+    const chatSeeing = !chatReplying && (chatSeeingPhase || awaitingReply);
     if (chatReplying) setPill($('presence'), 'on', '在线 · 正在回复');
     else if (chatSeeing) setPill($('presence'), 'on', '在线 · 看到主人消息了');
     if (!W.running && !C.running && I.policy && I.policy.enabled === false) setPill($('presence'), 'warn', '已关闭');
@@ -266,8 +272,7 @@ async function refresh() {
       '<li class="ev"><span class="t">' + hhmm(e.at) + '</span><span>' + esc(e.type || '') + (e.message ? ' · ' + esc(String(e.message).slice(0, 70)) : '') + '</span></li>'
     ).join('') : '<li class="ev">暂无动态</li>';
 
-    $('foot').textContent = '最后刷新 ' + new Date().toTimeString().slice(0,8) + ' · 每 5 秒自动刷新';
-    void refreshChat();
+    $('foot').textContent = '最后刷新 ' + new Date().toTimeString().slice(0,8) + ' · 每 2 秒自动刷新';
   } catch (err) {
     $('foot').textContent = '刷新失败：' + err.message;
   }
@@ -335,7 +340,9 @@ if (sb) sb.addEventListener('click', () => { void toggleButton(sb, '/api/sleep',
 const wb = $('wake');
 if (wb) wb.addEventListener('click', () => { void toggleButton(wb, '/api/wake', '🌞 一键启动', '启动中…', '启动失败：%s'); });
 refresh();
-setInterval(refresh, 5000);
+setInterval(refresh, 2000);
+refreshChat();
+setInterval(refreshChat, 5000);
 </script>
 </body>
 </html>
