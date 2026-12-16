@@ -940,11 +940,18 @@ export class ChatService {
           const qualified = this.qualifiedEvidence(contact, messages), qualifiedIds = new Set([...qualified.map(item => item.message.id), ...retry.qualifiedIncoming.map(item => item.message.id)]);
           restoreEvidence = { ...restoreEvidence, qualifiedIncoming: [...(restoreEvidence?.qualifiedIncoming || []), ...qualified, ...retry.qualifiedIncoming] };
           const discovered = messages.filter((item) => !seen.has(item.id));
-          const oldHistory = discovered.filter((item) => ['baseline', 'known-old-window', 'old-history'].includes(item.arrivalClassification) && !qualifiedIds.has(item.id));
+          let oldHistory = discovered.filter((item) => ['baseline', 'known-old-window', 'old-history'].includes(item.arrivalClassification) && !qualifiedIds.has(item.id));
+          // 兜底：从未见过（id 不在 seen）且 DOM 时间标签是“刚刚/N 分钟前/今天/HH:MM”的入站消息，若被相对窗口误判为旧历史，按新消息处理，避免“发了不回”。
+          const rescuedOld = oldHistory.filter((item) => item.sender === 'incoming' && !seen.has(item.id) && /刚刚|\d+\s*(?:分钟|秒)前|今天|^\d{1,2}:\d{2}$/.test(String(item.dateEvidence?.raw || '')));
+          if (rescuedOld.length) {
+            oldHistory = oldHistory.filter((item) => !rescuedOld.includes(item));
+            for (const item of rescuedOld) { item.arrivalClassification = 'new-tail'; item.eligibleForReply = true; }
+            this.log('message.old_history_rescued', { recipientId: contact.id, messageIds: rescuedOld.map((item) => item.id), message: '近期入站消息被误判为旧历史，已按新消息处理。' });
+          }
           const restoredIds=new Set(restored.map(item=>item.id));const fresh=[...new Map([...restored,...retried,...discovered.filter(item=>!oldHistory.includes(item)&&!restoredIds.has(item.id))].map(item=>[item.id,item])).values()];
           if (fresh.some((item) => item.sender === 'unknown')) { mark.pending = { phase: 'unclassified', incoming: fresh.map((item) => ({ id: item.id, sender: item.sender, text: item.text || '' })), at: new Date().toISOString() }; throw new Error('新消息方向未确认，联系人已暂停，消息未计入已处理水位。'); }
           mark.seen = [...seen, ...discovered.map((item) => item.id)].slice(-2000); mark.lastCheckedAt = new Date().toISOString(); this.persist();
-          if (oldHistory.length) this.log('message.old_history_skipped', { recipientId: contact.id, messageIds: oldHistory.map((item) => item.id), message: '已知旧窗口或加载的历史行只更新水位，不回复。' });
+          if (oldHistory.length) this.log('message.old_history_skipped', { recipientId: contact.id, messageIds: oldHistory.map((item) => item.id), details: oldHistory.slice(0, 5).map((item) => ({ id: item.id, classification: item.arrivalClassification, sender: item.sender, time: String(item.dateEvidence?.raw || '').slice(0, 40), eligible: item.eligibleForReply === true })), message: '已知旧窗口或加载的历史行只更新水位，不回复。' });
           if (!fresh.length) {await this.processAutoBacklog(contact,mark,snapshot,messages,signal);continue;}
           const supported=isReplyableMessage;
           const unsupported = fresh.filter((item) => item.sender === 'incoming' && !supported(item));

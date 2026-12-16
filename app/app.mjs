@@ -110,6 +110,7 @@ export function createApiServer({ controller, config, personaMemory, watchServic
   friendInteractions ??= new FriendInteractions({ stateDir, getChat:()=>chatService, getShare:()=>shareService, getSpark:()=>sparkService, modelReady:()=>Boolean(config.apiKey) });
   const interactionSnapshot = () => { const friend=friendInteractions.state(); return interactionStatus({friend,chat:chatService?.state(),share:shareService?.state(),comments:commentService?.state(),watch:watchService?.state(),modelReady:Boolean(config.apiKey)}); };
   const noteSender = createNoteSender({ chatService, friendInteractions });
+  let chatRecentCache = { at: 0, messages: [] };
   const usageSnapshot = () => { const watch=watchService?.state(),chat=chatService?.state(),pendingChat=chat?.contacts?.filter(item=>item.pending?.phase==='model').length||0; return {...usageLedger.state(),checkedAt:new Date().toISOString(),inProgress:{watch:watch?.pendingRequests||0,chat:pendingChat,total:(watch?.pendingRequests||0)+pendingChat},videoDaily:videoLimits?.state().daily||null}; };
   const diagnostics = new DiagnosticsService({ source: 'api', controller, modeService, videoLimits, watchService, watchSchedule, optionsService, usageLedger,
     modelConfigured: () => Boolean(config.apiKey), paths: { ...resolveRuntimePaths(), stateDir },
@@ -382,6 +383,26 @@ export function createApiServer({ controller, config, personaMemory, watchServic
         if (request.method === 'GET' && url.pathname === '/api/chat/state') result = chatService.state();
         else if (request.method === 'GET' && url.pathname === '/api/chat/unanswered') result = chatService.unanswered();
         else if (request.method === 'GET' && url.pathname === '/api/chat/contacts') { result = await chatService.listContacts(); friendInteractions?.clearError?.(); }
+        else if (request.method === 'GET' && url.pathname === '/api/chat/recent') {
+          const contact = (chatService.state()?.policy?.allowlist || []).find((item) => item && typeof item.id === 'string');
+          if (!contact) result = { messages: [] };
+          else {
+            const now = Date.now();
+            if (now - chatRecentCache.at > 8000) {
+              try {
+                const snapshot = await chatService.readConversation(contact.id, { signal: AbortSignal.timeout(20000) });
+                const list = (snapshot.messages || []).slice(-12).map((message) => ({
+                  id: message.id,
+                  sender: message.sender || message.direction || 'unknown',
+                  text: typeof message.text === 'string' ? message.text.slice(0, 300) : '',
+                  at: message.timestamp || message.at || null,
+                }));
+                chatRecentCache = { at: now, messages: list };
+              } catch (error) { chatRecentCache = { ...chatRecentCache, at: now, error: String(error?.message || error).slice(0, 120) }; }
+            }
+            result = { ...chatRecentCache };
+          }
+        }
         else if (request.method === 'POST') {
           const body = await readJson(request);
           if (url.pathname === '/api/chat/configure') result = await friendInteractions.configureContacts(body);

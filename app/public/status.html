@@ -130,9 +130,9 @@ function setPill(el, cls, text) { el.className = 'pill ' + cls; el.textContent =
 async function refresh() {
   try {
     if (!token) await boot();
-    const [W, C, I, V, U, S, B] = await Promise.all([
+    const [W, C, I, V, U, S, B, R] = await Promise.all([
       api('/api/watch/state'), api('/api/chat/state'), api('/api/interactions/state'),
-      api('/api/video/status'), api('/api/usage'), api('/api/state?since=0'), api('/api/billing')
+      api('/api/video/status'), api('/api/usage'), api('/api/state?since=0'), api('/api/billing'), api('/api/chat/recent')
     ]);
 
     // 在线状态
@@ -207,7 +207,15 @@ async function refresh() {
     $('decisionSub').textContent = (W.lastError ? '上次错误：' + W.lastError : '') +
       (d.reflection ? ' ｜ 反思：' + d.reflection : '');
 
-    // 最近对话：从 chat events 中拿 message.received / reply.sent
+    // 最近对话：优先用真实会话消息（含手动补发/主人刚发的）；读不到再退回事件
+    if (R && Array.isArray(R.messages) && R.messages.length) {
+      const rows = R.messages.slice(-8).map(m => {
+        const mine = m.sender === 'outgoing';
+        const t = m.at ? (isNaN(new Date(m.at)) ? String(m.at) : hhmm(m.at)) : '';
+        return '<li class="ev"><span class="t">' + esc(t) + '</span><span class="' + (mine ? 'fishline' : 'you') + '">' + (mine ? '小鱼：' : '主人：') + esc(m.text || '') + '</span></li>';
+      }).reverse();
+      $('chat').innerHTML = rows.join('');
+    } else {
     const cev = (C.events || []).filter(e => e.type === 'message.received' || e.type === 'reply.sent' || e.type === 'reply.failed').slice(-6).reverse();
     $('chat').innerHTML = cev.length ? cev.map(e => {
       if (e.type === 'message.received') {
@@ -217,6 +225,7 @@ async function refresh() {
       if (e.type === 'reply.sent') return '<li class="ev"><span class="t">' + hhmm(e.at) + '</span><span class="fishline">小鱼：' + esc(e.text) + '</span></li>';
       return '<li class="ev"><span class="t">' + hhmm(e.at) + '</span><span class="err">回复失败：' + esc(e.message || e.code || '') + '</span></li>';
     }).join('') : '<li class="ev">暂时没有新对话</li>';
+    }
 
     // 最近动态：主服务 events + chat events
     const all = [...(S.events || []).map(e => ({ ...e, src: '主' })), ...(C.events || []).map(e => ({ ...e, src: '私' }))]
