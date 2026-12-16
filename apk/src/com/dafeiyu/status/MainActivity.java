@@ -16,6 +16,7 @@ import android.view.View;
 import android.view.animation.DecelerateInterpolator;
 import android.view.animation.OvershootInterpolator;
 import android.widget.Button;
+import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ProgressBar;
@@ -57,6 +58,9 @@ public class MainActivity extends Activity {
     private String lastVideosKey = null, lastDecisionChip = "", lastDecisionText = "", lastDecisionRefl = "";
     private LinearLayout topicBox;
     private String lastTopicsKey = null;
+    private ScrollView scrollState, scrollVideo, scrollMoney;
+    private TextView tabState, tabVideo, tabMoney;
+    private int currentTab = 0;
     private Button wake, sleep;
     private String token = "";
     private volatile String digest = "";
@@ -149,17 +153,53 @@ public class MainActivity extends Activity {
         root.addView(t, p);
     }
 
-    private void buildUi() {
-        ScrollView scroll = new ScrollView(this);
-        LinearLayout root = new LinearLayout(this);
-        root.setOrientation(LinearLayout.VERTICAL);
-        root.setPadding(dp(16), dp(18), dp(16), dp(26));
-        root.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[]{0xFFF8F7FB, 0xFFF4F2F9}));
-        scroll.addView(root);
+    private LinearLayout newPage() {
+        LinearLayout page = new LinearLayout(this);
+        page.setOrientation(LinearLayout.VERTICAL);
+        page.setPadding(dp(16), dp(6), dp(16), dp(20));
+        return page;
+    }
+    private TextView makeTab(String text, final int index) {
+        TextView t = tv(text, 12.5f, 0xFF9A93A6);
+        if (display != null) t.setTypeface(display);
+        t.setGravity(Gravity.CENTER);
+        t.setPadding(dp(12), dp(7), dp(12), dp(7));
+        t.setBackground(roundBg(0x00000000, 12, 0));
+        t.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) { switchTab(index); pop(v); }
+        });
+        return t;
+    }
+    private void styleTab(TextView tab, boolean active) {
+        if (tab == null) return;
+        tab.setTextColor(active ? 0xFFE86A9A : 0xFF9A93A6);
+        tab.setBackground(roundBg(active ? 0xFFF8EDF4 : 0x00000000, 12, 0));
+    }
+    private void switchTab(int index) {
+        if (index == currentTab) return;
+        currentTab = index;
+        scrollState.setVisibility(index == 0 ? View.VISIBLE : View.GONE);
+        scrollVideo.setVisibility(index == 1 ? View.VISIBLE : View.GONE);
+        scrollMoney.setVisibility(index == 2 ? View.VISIBLE : View.GONE);
+        styleTab(tabState, index == 0);
+        styleTab(tabVideo, index == 1);
+        styleTab(tabMoney, index == 2);
+        ScrollView target = index == 0 ? scrollState : index == 1 ? scrollVideo : scrollMoney;
+        target.setAlpha(0f);
+        target.setTranslationY(dp(10));
+        target.animate().alpha(1f).translationY(0f).setDuration(240).setInterpolator(new DecelerateInterpolator()).start();
+    }
 
+    private void buildUi() {
+        LinearLayout outer = new LinearLayout(this);
+        outer.setOrientation(LinearLayout.VERTICAL);
+        outer.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[]{0xFFF8F7FB, 0xFFF4F2F9}));
+
+        // 顶部栏（固定）
         LinearLayout header = new LinearLayout(this);
         header.setOrientation(LinearLayout.HORIZONTAL);
         header.setGravity(Gravity.CENTER_VERTICAL);
+        header.setPadding(dp(16), dp(18), dp(16), dp(8));
         ImageView avatar = new ImageView(this);
         avatar.setImageResource(R.drawable.avatar);
         avatar.setLayoutParams(new LinearLayout.LayoutParams(dp(42), dp(42)));
@@ -176,10 +216,18 @@ public class MainActivity extends Activity {
         pill.setPadding(dp(10), dp(5), dp(10), dp(5));
         pill.setBackground(roundBg(GREY_BG, 99, 0));
         header.addView(pill);
-        root.addView(header, lp(0, 14));
+        outer.addView(header);
         entrance.add(header);
 
-        addSection(root, "现在在干嘛");
+        // 三个分页
+        FrameLayout host = new FrameLayout(this);
+        LinearLayout.LayoutParams hp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0);
+        hp.weight = 1;
+        outer.addView(host, hp);
+
+        // 状态页
+        LinearLayout statePage = newPage();
+        addSection(statePage, "现在在干嘛");
         LinearLayout now = card();
         doing = tv("…", 18, TEXT);
         doing.setTypeface(display);
@@ -209,10 +257,10 @@ public class MainActivity extends Activity {
         sleep.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { toggle("/api/sleep", "关闭中…"); } });
         bouncePress(sleep);
         now.addView(sleep, lp(9, 0));
-        root.addView(now, lp(6, 12));
+        statePage.addView(now, lp(6, 12));
         entrance.add(now);
 
-        addSection(root, "今日");
+        addSection(statePage, "今日");
         LinearLayout quotas = card();
         quotas.setOrientation(LinearLayout.HORIZONTAL);
         LinearLayout col1 = new LinearLayout(this);
@@ -250,7 +298,7 @@ public class MainActivity extends Activity {
         minSub = tv("", 10.5f, SUB);
         col2.addView(minSub, lp(6, 0));
         quotas.addView(col2, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
-        root.addView(quotas, lp(6, 12));
+        statePage.addView(quotas, lp(6, 12));
         entrance.add(quotas);
 
         LinearLayout topicCard = card();
@@ -258,36 +306,28 @@ public class MainActivity extends Activity {
         topicBox = new LinearLayout(this);
         topicBox.setOrientation(LinearLayout.VERTICAL);
         topicCard.addView(topicBox, lp(8, 0));
-        root.addView(topicCard, lp(0, 12));
+        statePage.addView(topicCard, lp(0, 12));
         entrance.add(topicCard);
 
-        addSection(root, "最近对话");
+        addSection(statePage, "最近对话");
         LinearLayout chatCard = card();
         chatBox = new LinearLayout(this);
         chatBox.setOrientation(LinearLayout.VERTICAL);
         chatCard.addView(chatBox);
-        root.addView(chatCard, lp(6, 12));
+        statePage.addView(chatCard, lp(6, 12));
         entrance.add(chatCard);
 
-        addSection(root, "余额");
-        LinearLayout billCard = card();
-        balance = tv("¥-", 22, TEXT);
-        balance.setTypeface(display);
-        billCard.addView(balance);
-        balanceSub = tv("", 11, SUB);
-        billCard.addView(balanceSub, lp(5, 0));
-        root.addView(billCard, lp(6, 10));
-        entrance.add(billCard);
-
-        addSection(root, "每条视频消耗（今天）");
+        // 视频页
+        LinearLayout videoPage = newPage();
+        addSection(videoPage, "每条视频消耗（今天）");
         LinearLayout videoCard = card();
         videoBox = new LinearLayout(this);
         videoBox.setOrientation(LinearLayout.VERTICAL);
         videoCard.addView(videoBox);
-        root.addView(videoCard, lp(6, 12));
+        videoPage.addView(videoCard, lp(6, 12));
         entrance.add(videoCard);
 
-        addSection(root, "最近一次观看决定");
+        addSection(videoPage, "最近一次观看决定");
         LinearLayout decisionCard = card();
         decisionChip = tv("—", 11, 0xFFB75A93);
         decisionChip.setTypeface(display);
@@ -305,14 +345,63 @@ public class MainActivity extends Activity {
         decisionCard.addView(decisionRefl, lp(9, 0));
         decisionErr = tv("", 11, AMBER_TX);
         decisionCard.addView(decisionErr, lp(6, 0));
-        root.addView(decisionCard, lp(6, 12));
+        videoPage.addView(decisionCard, lp(6, 12));
         entrance.add(decisionCard);
+
+        // 余额页
+        LinearLayout moneyPage = newPage();
+        addSection(moneyPage, "余额");
+        LinearLayout billCard = card();
+        balance = tv("¥-", 22, TEXT);
+        balance.setTypeface(display);
+        billCard.addView(balance);
+        balanceSub = tv("", 11, SUB);
+        billCard.addView(balanceSub, lp(5, 0));
+        moneyPage.addView(billCard, lp(6, 10));
+        entrance.add(billCard);
+        TextView tip = tv("DeepSeek 余额每 15 分钟更新一次", 10.5f, 0xFFB2A9C0);
+        tip.setGravity(Gravity.CENTER);
+        moneyPage.addView(tip, lp(10, 0));
+
+        scrollState = new ScrollView(this);
+        scrollState.setFillViewport(true);
+        scrollState.addView(statePage);
+        scrollVideo = new ScrollView(this);
+        scrollVideo.setFillViewport(true);
+        scrollVideo.addView(videoPage);
+        scrollMoney = new ScrollView(this);
+        scrollMoney.setFillViewport(true);
+        scrollMoney.addView(moneyPage);
+        host.addView(scrollState, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+        host.addView(scrollVideo, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+        host.addView(scrollMoney, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+        scrollVideo.setVisibility(View.GONE);
+        scrollMoney.setVisibility(View.GONE);
 
         updated = tv("更新于 --:--:--", 10.5f, 0xFFB2A9C0);
         updated.setGravity(Gravity.CENTER);
-        root.addView(updated, lp(14, 0));
+        outer.addView(updated);
 
-        setContentView(scroll);
+        View line = new View(this);
+        line.setBackgroundColor(0xFFF0EDF4);
+        outer.addView(line, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(1)));
+
+        LinearLayout nav = new LinearLayout(this);
+        nav.setOrientation(LinearLayout.HORIZONTAL);
+        nav.setBackgroundColor(0xFFFFFFFF);
+        nav.setPadding(dp(12), dp(6), dp(12), dp(8));
+        tabState = makeTab("状态", 0);
+        tabVideo = makeTab("视频", 1);
+        tabMoney = makeTab("余额", 2);
+        nav.addView(tabState, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
+        nav.addView(tabVideo, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
+        nav.addView(tabMoney, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
+        outer.addView(nav);
+        styleTab(tabState, true);
+        styleTab(tabVideo, false);
+        styleTab(tabMoney, false);
+
+        setContentView(outer);
         for (int i = 0; i < entrance.size(); i++) appear(entrance.get(i), i * 70);
     }
 
