@@ -711,22 +711,29 @@ export async function startApiServer({ port = Number(process.env.DOUYIN_API_PORT
     healTimer.unref?.();
     server.addShutdownHook(() => { clearInterval(healTimer); });
 
-    // 浏览器连接自愈：Playwright 连专用浏览器超时（调试连接 30 秒未就绪）时，重启专用浏览器再试。
+    // 浏览器自愈：连接失联（调试连接超时）→ 重启浏览器；专用浏览器未运行 → 自动打开并恢复私信。
     let restartingBrowser = false;
     const browserHealTimer = setInterval(async () => {
       if (restartingBrowser) return;
       try {
-        const reasons = [friendInteractions?.state?.()?.presence?.reason, chatService?.state?.()?.contacts?.[0]?.reason].filter(Boolean).join(' ');
-        if (!/调试连接等候30秒|无法连接本工具的专用 Edge/.test(reasons)) return;
+        const reasonText = [friendInteractions?.state?.()?.presence?.reason, chatService?.state?.()?.contacts?.[0]?.reason].filter(Boolean).join(' ');
+        const connBroken = /调试连接等候30秒|无法连接本工具的专用 Edge/.test(reasonText);
+        const noBrowser = /专用浏览器未运行/.test(reasonText);
+        if (!connBroken && !noBrowser) return;
+        if (!connBroken && (watchService?.state?.().running || chatService?.state?.()?.running)) return;
         restartingBrowser = true;
-        console.log('大肥鱼自愈：专用浏览器连接失联，重启专用浏览器。');
-        try {
-          const file = path.join(resolveRuntimePaths().browserControlDir, 'browser.json');
-          const state = JSON.parse(await fs.readFile(file, 'utf8'));
-          if (Number.isInteger(state?.pid) && state.pid > 0) process.kill(state.pid, 'SIGTERM');
-        } catch {}
-        await new Promise(resolve => setTimeout(resolve, 1500));
-        try { const { spawnSync } = await import('node:child_process'); spawnSync('pkill', ['-f', 'chrome-linux-arm64/chrome']); } catch {}
+        console.log('大肥鱼自愈：' + (connBroken ? '专用浏览器连接失联，重启专用浏览器。' : '专用浏览器未运行，自动打开并恢复私信。'));
+        if (connBroken) {
+          try {
+            const file = path.join(resolveRuntimePaths().browserControlDir, 'browser.json');
+            const state = JSON.parse(await fs.readFile(file, 'utf8'));
+            if (Number.isInteger(state?.pid) && state.pid > 0) process.kill(state.pid, 'SIGTERM');
+          } catch {}
+          await new Promise(resolve => setTimeout(resolve, 1500));
+          try { const { spawnSync } = await import('node:child_process'); spawnSync('pkill', ['-f', 'chrome-linux-arm64/chrome']); } catch {}
+          await new Promise(resolve => setTimeout(resolve, 2000));
+        }
+        try { await controller.openBrowser({ signal: AbortSignal.timeout(90_000) }); } catch (error) { console.log('自愈：打开专用浏览器失败 ' + String(error?.message || error).slice(0, 100)); }
         await new Promise(resolve => setTimeout(resolve, 2000));
         let prepared = false;
         for (let attempt = 0; attempt < 4 && !prepared; attempt += 1) {
