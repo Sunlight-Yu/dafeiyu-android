@@ -818,14 +818,8 @@ export async function startApiServer({ port = Number(process.env.DOUYIN_API_PORT
   server.billingService?.start?.();
   void server.friendInteractions.start();
   if (process.env.FISH_AUTOSTART === '1') {
-    // 由 DSH 引擎启动器（开机/引擎重启）带起时：自动恢复私信互动、自动观看、自主分享
-    try {
-      if (server.friendInteractions?.state?.().enabled !== true) await server.friendInteractions.configure({ enabled: true }, { explicit: true });
-      if (server.watchSchedule?.state?.().policy?.enabled !== true) await server.watchSchedule.configure({ enabled: true }, { explicit: true });
-      try { if (shareService?.state?.().enabled !== true) await shareService.configure({ enabled: true }, { explicit: true }); } catch (error) { console.error('开机自启：分享未恢复 ' + String(error?.message || error).slice(0, 80)); }
-      const pendingTick = server.watchSchedule?.tick?.(); pendingTick?.catch?.(() => {});
-      console.log('开机自启：已尝试唤醒');
-    } catch (error) { console.error('开机自启唤醒失败：' + String(error?.message || error).slice(0, 120)); }
+    // 开机/引擎启动：只把服务拉起来；是否看视频、回私信按上次“开/关”状态恢复（点了“一键关闭”就保持关闭）
+    console.log('开机自启：服务已就绪（按上次开关状态恢复）');
   }
   console.log(`大肥鱼 · 视频助手：http://127.0.0.1:${server.address().port}`);
   console.log(`模型：${config.model}；凭据：${config.apiKey ? '已在内存读取' : '未配置'}`);

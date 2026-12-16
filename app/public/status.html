@@ -141,6 +141,8 @@ async function refresh() {
       api('/api/video/status'), api('/api/usage'), api('/api/state?since=0'), api('/api/billing'), api('/api/chat/recent')
     ]);
 
+    // 只显示一个按钮：开着→一键关闭；关着→一键启动
+    { const active = Boolean(W.running) || Boolean(C.running); const wbtn = $('wake'), sbtn = $('sleep'); if (wbtn) wbtn.style.display = active ? 'none' : 'block'; if (sbtn) sbtn.style.display = active ? 'block' : 'none'; }
     // 在线状态
     const pres = I.presence || {};
     const pstatus = pres.status || 'attention';
@@ -264,14 +266,14 @@ async function apiPost(path, body) {
 const sb = $('sleep');
 if (sb) sb.addEventListener('click', async () => {
   sb.disabled = true; sb.textContent = '关闭中…';
-  try { const res = await apiPost('/api/sleep', {}); sb.textContent = res.ok ? '已关闭 ✓' : ('失败：' + String(res.error || '').slice(0, 20)); }
+  try { const res = await apiPost('/api/sleep', {}); sb.textContent = res.ok ? '已关闭 ✓' : ('失败：' + String(res.error || '').slice(0, 20)); refresh(); }
   catch (err) { sb.textContent = '关闭失败：' + String(err.message || err).slice(0, 20); }
   setTimeout(() => { sb.disabled = false; sb.textContent = '⏹ 一键关闭'; }, 2500);
 });
 const wb = $('wake');
 if (wb) wb.addEventListener('click', async () => {
   wb.disabled = true; wb.textContent = '叫醒中…';
-  try { const res = await apiPost('/api/wake', {}); wb.textContent = res.ok ? '已唤醒 ✓' : ('失败：' + String(res.error || '').slice(0, 20)); }
+  try { const res = await apiPost('/api/wake', {}); wb.textContent = res.ok ? '已唤醒 ✓' : ('失败：' + String(res.error || '').slice(0, 20)); refresh(); }
   catch (err) { wb.textContent = '唤醒失败：' + String(err.message || err).slice(0, 20); }
   setTimeout(() => { wb.disabled = false; wb.textContent = '🌞 一键唤醒'; }, 2500);
 });
