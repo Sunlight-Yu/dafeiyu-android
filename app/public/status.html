@@ -57,6 +57,7 @@
   .bump { animation: bump .28s ease; }
   #sleep { display: block; width: 100%; margin-top: 8px; padding: 10px; border-radius: 12px; border: 1px solid #7f1d1d; background: #2a1113; color: #fca5a5; font-size: 14px; }
 </style>
+<meta name="page-build" content="__PAGE_BUILD__">
 </head>
 <body>
 <div class="wrap">
@@ -315,7 +316,19 @@ let installPrompt = null;
 window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installPrompt = e; const b = $('install'); if (b) { b.hidden = false; } });
 const ib = $('install');
 if (ib) ib.addEventListener('click', async () => { if (!installPrompt) return; installPrompt.prompt(); await installPrompt.userChoice; installPrompt = null; ib.hidden = true; });
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('/sw.js').then(reg => { reg.update?.().catch(() => {}); }).catch(() => {});
+  navigator.serviceWorker.addEventListener('controllerchange', () => { setTimeout(() => location.reload(), 300); });
+}
+const PAGE_BUILD = (document.querySelector('meta[name="page-build"]') || {}).content || '';
+if (PAGE_BUILD && PAGE_BUILD !== '__PAGE_BUILD__') {
+  const checkBuild = async () => {
+    try { const res = await api('/api/page-build'); if (res && res.build && res.build !== PAGE_BUILD) location.reload(); } catch {}
+  };
+  setInterval(checkBuild, 15000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) checkBuild(); });
+  window.addEventListener('focus', checkBuild);
+}
 async function apiPost(path, body) {
   const r = await fetch(path, { method: 'POST', headers: { ...(token ? { 'x-session-token': token } : {}), 'content-type': 'application/json' }, body: JSON.stringify(body || {}) });
   if (r.status === 403) { try { await boot(); } catch {} return apiPost(path, body); }

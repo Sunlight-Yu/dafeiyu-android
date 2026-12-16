@@ -161,7 +161,18 @@ export function createApiServer({ controller, config, personaMemory, watchServic
       if (url.origin !== origin) return reply(response, 403, { error: '请求地址与本机服务不一致。' });
       if (stopping) return reply(response, 503, { error: '本机服务正在退出。' });
       if (request.method === 'GET' && url.pathname === '/') return reply(response, 200, await fs.readFile(htmlFile), 'text/html; charset=utf-8');
-      if (request.method === 'GET' && url.pathname === '/status') return reply(response, 200, await fs.readFile(path.join(ROOT, 'public/status.html')), 'text/html; charset=utf-8');
+      if (request.method === 'GET' && url.pathname === '/status') {
+        const file = path.join(ROOT, 'public/status.html');
+        const html = await fs.readFile(file, 'utf8');
+        const stat = await fs.stat(file);
+        const build = String(Math.round(stat.mtimeMs));
+        const body = html.includes('__PAGE_BUILD__') ? html.replace('__PAGE_BUILD__', build) : html;
+        return reply(response, 200, body, 'text/html; charset=utf-8');
+      }
+      if (request.method === 'GET' && url.pathname === '/api/page-build') {
+        try { const stat = await fs.stat(path.join(ROOT, 'public/status.html')); return reply(response, 200, { build: String(Math.round(stat.mtimeMs)) }); }
+        catch { return reply(response, 200, { build: null }); }
+      }
       if (request.method === 'GET' && url.pathname === '/manifest.webmanifest') return reply(response, 200, await fs.readFile(path.join(ROOT, 'public/manifest.webmanifest')), 'application/manifest+json');
       if (request.method === 'GET' && url.pathname === '/sw.js') return reply(response, 200, await fs.readFile(path.join(ROOT, 'public/sw.js')), 'text/javascript; charset=utf-8');
       if (request.method === 'GET' && /^\/icon-(?:192|512)\.png$/.test(url.pathname)) return reply(response, 200, await fs.readFile(path.join(ROOT, 'public', url.pathname.slice(1))), 'image/png');
