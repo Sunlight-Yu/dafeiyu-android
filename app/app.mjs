@@ -916,6 +916,72 @@ export async function startApiServer({ port = Number(process.env.DOUYIN_API_PORT
     server.addShutdownHook(() => clearInterval(thoughtTimer));
   }
 
+  // 偶尔主动找主人聊天（不靠视频触发）：白天随机间隔，1~3 次/天；模型写一句自然口语；不在刚聊过/正在回复时打扰。
+  {
+    const chatFile = path.join(videoLimits?.stateDir ?? resolveRuntimePaths().stateDir, 'proactive-chat.json');
+    const loadChat = async () => { try { return JSON.parse(await fs.readFile(chatFile, 'utf8')); } catch { return { day: '', count: 0, lastSentAt: 0, nextDueAt: 0, lastText: '' }; } };
+    const saveChat = async value => { try { await fs.writeFile(chatFile, JSON.stringify(value), { mode: 0o600 }); } catch {} };
+    const lastConversationAt = () => {
+      try {
+        const events = chatService?.state?.()?.events || [];
+        let latest = 0;
+        for (const e of events) if (e.type === 'message.received' || e.type === 'reply.sent') { const t = Date.parse(e.at || ''); if (Number.isFinite(t) && t > latest) latest = t; }
+        return latest || 0;
+      } catch { return 0; }
+    };
+    const runChat = async () => {
+      try {
+        const now = Date.now();
+        const hour = Number(new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Shanghai', hour: '2-digit', hourCycle: 'h23' }).format(new Date(now)));
+        if (!(hour >= 9 && hour < 22)) return;
+        const chat = chatService?.state?.();
+        if (chat?.running !== true) return;
+        if (server.watchSchedule?.state?.().policy?.enabled !== true) return;
+        const pending = (chat?.contacts || []).some(item => item?.pending && ['reading', 'observing', 'model', 'sending', 'outbound-wait', 'recovering'].includes(item.pending.phase));
+        if (pending) return;
+        const saved = await loadChat();
+        const day = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Shanghai' }).format(new Date(now));
+        if (saved.day !== day) { saved.day = day; saved.count = 0; saved.nextDueAt = 0; }
+        if (saved.count >= 3) return;
+        if (!saved.nextDueAt) { saved.nextDueAt = now + (20 + Math.floor(Math.random() * 30)) * 60000; await saveChat(saved); return; }
+        if (now < saved.nextDueAt) return;
+        if (now - lastConversationAt() < 10 * 60000) { saved.nextDueAt = now + 10 * 60000; await saveChat(saved); return; }
+        const allow = chat?.policy?.allowlist || [];
+        const recipient = allow.find(item => item && typeof item.id === 'string');
+        if (!recipient) return;
+        let spoken = '';
+        try {
+          if (config.apiKey) {
+            const minute = Number(new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Shanghai', minute: '2-digit' }).format(new Date(now)));
+            const prompt = `你是“小鱼”，一个爱刷抖音的普通女生，正在和主人私信聊天。现在是北京时间 ${hour}:${String(minute).padStart(2, '0')}。主人有一会儿没发消息了，请主动给主人发一句自然口语的话（15~40 字），像普通女生主动找朋友聊天那样：问问主人在干嘛、关心一下/提醒休息、或分享一点自己的小想法或小情绪。不要用“刚看到一个视频”开头，不要提你是 AI 或自动发送，不要编造具体事件。${saved.lastText ? '不要重复这句话（上次你说过）：「' + String(saved.lastText).slice(0, 60) + '」。' : ''}只输出这一句话。`;
+            for (let attempt = 0; attempt < 2 && !spoken; attempt += 1) {
+              const response = await fetch(config.baseUrl + '/chat/completions', { method: 'POST', headers: { 'content-type': 'application/json', Authorization: 'Bearer ' + config.apiKey }, body: JSON.stringify({ model: config.model, messages: [{ role: 'user', content: prompt }], temperature: 0.9, max_tokens: 400 }), signal: AbortSignal.timeout(30000) });
+              const data = await response.json();
+              const choice = data?.choices?.[0];
+              const candidate = String(choice?.message?.content || '').replace(/\s+/g, ' ').replace(/^["“”\s]+|["“”\s]+$/g, '').trim();
+              if (choice?.finish_reason !== 'length' && candidate.length >= 8 && candidate.length <= 60 && !/^(刚看到|看到一个)/.test(candidate) && /[。！？!?～…]$/.test(candidate)) spoken = candidate;
+            }
+          }
+        } catch {}
+        const text = spoken || '主人这会儿在忙什么呀？小鱼有点想你了。';
+        const result = await server.noteSender?.(recipient.id, text);
+        if (result?.sent) {
+          saved.lastText = text; saved.lastSentAt = now; saved.count += 1;
+          saved.nextDueAt = now + (45 + Math.floor(Math.random() * 75)) * 60000;
+          await saveChat(saved);
+          console.log('大肥鱼主动聊天已发送：' + text.slice(0, 60));
+        } else if (result) {
+          saved.nextDueAt = now + 15 * 60000; await saveChat(saved);
+          console.log('大肥鱼主动聊天未发出：' + String(result.reason || '').slice(0, 80));
+        }
+      } catch {}
+    };
+    const chatTimer = setInterval(() => { void runChat(); }, 60 * 1000);
+    setTimeout(() => { void runChat(); }, 45_000).unref?.();
+    chatTimer.unref?.();
+    server.addShutdownHook(() => clearInterval(chatTimer));
+  }
+
   server.addShutdownHook(() => { const state = watchService.state(); if (state.worker?.alive && !state.owned && state.worker.source === 'dsh') dshVideoController.limitsEnabled = false; return dshVideoController.close(); });
   try {
     await new Promise((resolve, reject) => { server.once('error', reject); server.listen(port, '127.0.0.1', resolve); });
