@@ -172,7 +172,7 @@ async function refresh() {
 
     // 开关状态：开着→一键关闭；正在启动→按钮显示“正在启动…”；关着→一键启动
     const closedBySwitch = !W.running && !C.running && I.policy && I.policy.enabled === false;
-    const starting = !closedBySwitch && !W.running && !C.running && !chatReplying && !chatSeeing && (C.starting === true || pstatus === 'preparing' || (pstatus === 'attention' && /准备|启动|核对/.test((pres.label || '') + (pres.reason || ''))));
+    const starting = !closedBySwitch && !W.running && !C.running && !chatReplying && !chatSeeing && (C.starting === true || pstatus === 'preparing');
     if (!togglePending) {
       const active = Boolean(W.running) || Boolean(C.running);
       const wbtn = $('wake'), sbtn = $('sleep');

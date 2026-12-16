@@ -51,7 +51,7 @@ public class MainActivity extends Activity {
     private volatile boolean alive = true;
     private volatile Snap snap;
     private volatile String lastError = "";
-    private String lastChatKey = "";
+    private String lastChatKey = null;
     private final Handler ui = new Handler(Looper.getMainLooper());
 
     private static class Snap { JSONObject inter, chat, watch, video, bill, recent; }
@@ -322,7 +322,7 @@ public class MainActivity extends Activity {
         boolean chatOnline = chatRunning && "online".equals(pstatus);
         boolean closedBySwitch = !watchRunning && !chatRunning && !policyEnabled;
         boolean starting = !closedBySwitch && !watchRunning && !chatRunning && !chatReplying && !chatSeeing
-            && (chatStarting || "preparing".equals(pstatus) || ("attention".equals(pstatus) && (plabel + preason).matches(".*(准备|启动|核对).*")));
+            && (chatStarting || "preparing".equals(pstatus));
 
         // 状态牌
         if (closedBySwitch) setPill("● 已关闭", AMBER_BG, AMBER_TX);
@@ -405,7 +405,7 @@ public class MainActivity extends Activity {
         if (messages != null) for (int i = Math.max(0, messages.length() - 8); i < messages.length(); i++) {
             JSONObject m = messages.optJSONObject(i); if (m != null) key.append(m.optString("id", "")).append('|').append(m.optString("text", "")).append('|').append(m.optString("at", "")).append(';');
         }
-        if (key.toString().equals(lastChatKey)) return;
+        if (lastChatKey != null && key.toString().equals(lastChatKey)) return;
         lastChatKey = key.toString();
         chatBox.removeAllViews();
         if (messages == null || messages.length() == 0) {
@@ -468,6 +468,9 @@ public class MainActivity extends Activity {
 
     private String hhmm(String iso) {
         Long ms = parseIso(iso);
+        if (ms == null) {
+            try { ms = Long.parseLong(iso.trim()); } catch (Exception e) { ms = null; }
+        }
         if (ms == null) return iso;
         SimpleDateFormat f = new SimpleDateFormat("HH:mm", Locale.US);
         f.setTimeZone(TimeZone.getTimeZone("Asia/Shanghai"));
