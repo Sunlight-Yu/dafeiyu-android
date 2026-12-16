@@ -295,9 +295,9 @@ export class VideoForwarder {
     this.policyContact(recipientId);
     release = this.acquire();
       stage = 'contact-identity';
-      const contact = await this.prepareContact(recipientId, signal, { backgroundOnly: Boolean(authorize) });
+      const contact = await this.prepareContact(recipientId, signal, { backgroundOnly: false });
       stage = 'conversation-baseline';
-      const before = await this.chatBrowser.readConversation(recipientId, { allowed: true, signal, backgroundOnly: Boolean(authorize) });
+      const before = await this.chatBrowser.readConversation(recipientId, { allowed: true, signal, backgroundOnly: false });
       if (before.blocked || before.conversation?.id !== recipientId) throw new Error('指定会话的转发前快照未通过身份核对。');
       if (!Array.isArray(before.messages) || before.messages.length > 2000) throw new Error('点击前消息窗口超出收据基线边界，未发送。');
       const beforeMessages = before.messages.map(message => ({ id: message?.id })), baselineCapturedAt = new Date().toISOString();
@@ -434,7 +434,7 @@ export class VideoForwarder {
       stage = 'receipt';
       for (let attempt = 0; attempt < 8; attempt += 1) {
         stop(signal);
-        const after = await this.chatBrowser.readConversation(recipientId, { allowed: true, signal, refresh: attempt === 0, backgroundOnly: Boolean(authorize) });
+        const after = await this.chatBrowser.readConversation(recipientId, { allowed: true, signal, refresh: attempt === 0, backgroundOnly: false });
         if (after.blocked || after.conversation?.id !== recipientId) break;
         const recentIds = new Set(after.messages.slice(-3).map(message => message.id));
         for (const message of after.messages) {

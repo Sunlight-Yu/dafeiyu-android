@@ -460,7 +460,7 @@ export function createApiServer({ controller, config, personaMemory, watchServic
           const approved = chatService.state().policy.allowlist;
           return reply(response, 200, { contacts: (result.contacts || []).filter((item) => approved.some(saved => matchesAuthorizedContact(saved, item))), blocked: result.blocked, loginRequired: result.loginRequired, verificationRequired: result.verificationRequired });
         }
-        if (request.method === 'POST' && url.pathname === '/api/forward') {
+      if (request.method === 'POST' && url.pathname === '/api/forward') {
           const body = await readJson(request);
           if (Object.keys(body).some((key) => !['recipientId', 'url', 'text'].includes(key)) || typeof body.recipientId !== 'string' || !body.recipientId.trim() || body.recipientId.length > 500) return reply(response, 400, { error: '请选择已许可的联系人。' });
           if (body.text !== undefined && (typeof body.text !== 'string' || body.text.length > 300)) return reply(response, 400, { error: '附言必须是 300 字以内的文字。' });
