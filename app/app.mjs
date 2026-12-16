@@ -290,9 +290,10 @@ export function createApiServer({ controller, config, personaMemory, watchServic
           let prev = null;
           try { prev = JSON.parse(await fs.readFile(sleepFile, 'utf8'))?.prev || null; } catch {}
           if (prev?.comments === true) { try { await commentService.configure({ enabled: true }, { explicit: true }); result.steps.push('自主评论'); } catch {} }
-          try { await friendInteractions.configure({ enabled: true }, { explicit: true }); result.steps.push('私信互动'); } catch (error) { result.chatError = String(error?.message || error).slice(0, 120); }
-          try { await watchSchedule.configure({ enabled: true }, { explicit: true }); result.steps.push('自动观看'); } catch (error) { result.watchError = String(error?.message || error).slice(0, 120); }
-          try { if (shareService?.state?.().enabled !== true) { await shareService.configure({ enabled: true }, { explicit: true }); result.steps.push('自主分享'); } } catch (error) { result.shareError = String(error?.message || error).slice(0, 120); }
+          const quickly = async (promise, ms) => { promise?.catch?.(() => {}); await Promise.race([promise, new Promise(resolve => setTimeout(resolve, ms))]).catch(() => {}); };
+          try { await quickly(friendInteractions.configure({ enabled: true }, { explicit: true }), 700); result.steps.push('私信互动'); } catch (error) { result.chatError = String(error?.message || error).slice(0, 120); }
+          try { await quickly(watchSchedule.configure({ enabled: true }, { explicit: true }), 700); result.steps.push('自动观看'); } catch (error) { result.watchError = String(error?.message || error).slice(0, 120); }
+          try { if (shareService?.state?.().enabled !== true) { await quickly(shareService.configure({ enabled: true }, { explicit: true }), 300); result.steps.push('自主分享'); } } catch (error) { result.shareError = String(error?.message || error).slice(0, 120); }
           const pendingTick = watchSchedule?.tick?.(); pendingTick?.catch?.(() => {});
           try { await fs.unlink(sleepFile); } catch {}
           result.watching = watchService.state().status;
@@ -317,7 +318,7 @@ export function createApiServer({ controller, config, personaMemory, watchServic
           try { await watchService?.stop?.({ explicit: true }); } catch {}
           try { videoLimits?.endSession?.({ explicit: true, reason: '用户一键关闭。' }); } catch {}
           try { await enforceVideo?.(); } catch {}
-          try { await friendInteractions.configure({ enabled: false }, { explicit: true }); result.steps.push('私信互动'); } catch (error) { result.chatError = String(error?.message || error).slice(0, 120); }
+          try { await Promise.race([friendInteractions.configure({ enabled: false }, { explicit: true }), new Promise(resolve => setTimeout(resolve, 700))]).catch(() => {}); result.steps.push('私信互动'); } catch (error) { result.chatError = String(error?.message || error).slice(0, 120); }
           try { if (shareService?.state?.().enabled === true) { await shareService.configure({ enabled: false }, { explicit: true }); result.steps.push('自主分享'); } } catch {}
           try { if (commentService?.state?.().enabled === true) { await commentService.configure({ enabled: false }, { explicit: true }); result.steps.push('自主评论'); } } catch {}
           result.watching = watchService?.state?.().status || '';
@@ -439,7 +440,7 @@ export function createApiServer({ controller, config, personaMemory, watchServic
           if (!contact) result = { messages: [] };
           else {
             const now = Date.now();
-            if (now - chatRecentCache.at > 8000) {
+            if (now - chatRecentCache.at > 4000) {
               try {
                 const snapshot = await chatService.readConversation(contact.id, { signal: AbortSignal.timeout(20000) });
                 const receivedAt = new Map(), receivedTextAt = new Map(), sentTextAt = new Map();

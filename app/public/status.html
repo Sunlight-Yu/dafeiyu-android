@@ -136,10 +136,11 @@ function setPill(el, cls, text) { el.className = 'pill ' + cls; el.textContent =
 async function refresh() {
   try {
     if (!token) await boot();
-    const [W, C, I, V, U, S, B, R] = await Promise.all([
+    const [W, C, I, V, U, S, B] = await Promise.all([
       api('/api/watch/state'), api('/api/chat/state'), api('/api/interactions/state'),
-      api('/api/video/status'), api('/api/usage'), api('/api/state?since=0'), api('/api/billing'), api('/api/chat/recent')
+      api('/api/video/status'), api('/api/usage'), api('/api/state?since=0'), api('/api/billing')
     ]);
+    lastChatState = C;
 
     // 只显示一个按钮：开着→一键关闭；关着→一键启动
     { const active = Boolean(W.running) || Boolean(C.running); const wbtn = $('wake'), sbtn = $('sleep'); if (wbtn) wbtn.style.display = active ? 'none' : 'block'; if (sbtn) sbtn.style.display = active ? 'block' : 'none'; }
@@ -149,6 +150,7 @@ async function refresh() {
     setPill($('presence'), pstatus === 'online' ? 'on' : pstatus === 'replying' ? 'on' : 'warn',
       pres.label || (pstatus === 'online' ? '在线' : pstatus));
     $('presence').title = pres.reason || '';
+    if (!W.running && !C.running && I.policy && I.policy.enabled === false) setPill($('presence'), 'warn', '已关闭');
 
     // 在干嘛
     const watching = !!W.running;
@@ -164,6 +166,9 @@ async function refresh() {
     } else if (C.running) {
       doing = '😴 在线待命';
       doingSub = (C.contacts && C.contacts[0] && C.contacts[0].reason) || pres.reason || '';
+    } else if (I.policy && I.policy.enabled === false) {
+      doing = '⏸ 已关闭所有服务';
+      doingSub = '需要时点“一键启动”。';
     } else {
       doing = '⛔ 私信服务未运行';
       doingSub = pres.reason || '';
@@ -215,7 +220,27 @@ async function refresh() {
     $('decisionSub').textContent = (W.lastError ? '上次错误：' + W.lastError : '') +
       (d.reflection ? ' ｜ 反思：' + d.reflection : '');
 
-    // 最近对话：优先用真实会话消息（含手动补发/主人刚发的）；读不到再退回事件
+    // 最近动态：主服务 events + chat events
+    const all = [...(S.events || []).map(e => ({ ...e, src: '主' })), ...(C.events || []).map(e => ({ ...e, src: '私' }))]
+      .filter(e => e.message || e.type).sort((a, b) => (a.at || '') < (b.at || '') ? 1 : -1).slice(0, 8);
+    $('events').innerHTML = all.length ? all.map(e =>
+      '<li class="ev"><span class="t">' + hhmm(e.at) + '</span><span>' + esc(e.type || '') + (e.message ? ' · ' + esc(String(e.message).slice(0, 70)) : '') + '</span></li>'
+    ).join('') : '<li class="ev">暂无动态</li>';
+
+    $('foot').textContent = '最后刷新 ' + new Date().toTimeString().slice(0,8) + ' · 每 5 秒自动刷新';
+    void refreshChat();
+  } catch (err) {
+    $('foot').textContent = '刷新失败：' + err.message;
+  }
+}
+let lastChatState = null;
+let lastRecent = null;
+async function refreshChat() {
+  try { lastRecent = await api('/api/chat/recent'); } catch {}
+  renderChat();
+}
+function renderChat() {
+  const R = lastRecent, C = lastChatState || {};
     if (R && Array.isArray(R.messages) && R.messages.length) {
       const rows = R.messages.slice(-8).map(m => {
         const mine = m.sender === 'outgoing';
@@ -239,17 +264,7 @@ async function refresh() {
     }).join('') : '<li class="ev">暂时没有新对话</li>';
     }
 
-    // 最近动态：主服务 events + chat events
-    const all = [...(S.events || []).map(e => ({ ...e, src: '主' })), ...(C.events || []).map(e => ({ ...e, src: '私' }))]
-      .filter(e => e.message || e.type).sort((a, b) => (a.at || '') < (b.at || '') ? 1 : -1).slice(0, 8);
-    $('events').innerHTML = all.length ? all.map(e =>
-      '<li class="ev"><span class="t">' + hhmm(e.at) + '</span><span>' + esc(e.type || '') + (e.message ? ' · ' + esc(String(e.message).slice(0, 70)) : '') + '</span></li>'
-    ).join('') : '<li class="ev">暂无动态</li>';
 
-    $('foot').textContent = '最后刷新 ' + new Date().toTimeString().slice(0,8) + ' · 每 5 秒自动刷新';
-  } catch (err) {
-    $('foot').textContent = '刷新失败：' + err.message;
-  }
 }
 let installPrompt = null;
 window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installPrompt = e; const b = $('install'); if (b) { b.hidden = false; } });
@@ -263,18 +278,34 @@ async function apiPost(path, body) {
   if (!r.ok) throw new Error((data && data.error) || ('HTTP ' + r.status));
   return data;
 }
+function paintSwitch(active, pending) {
+  const wbtn = $('wake'), sbtn = $('sleep');
+  if (wbtn) wbtn.style.display = active ? 'none' : 'block';
+  if (sbtn) sbtn.style.display = active ? 'block' : 'none';
+  if (pending) {
+    $('doing').textContent = active ? '⏳ 正在启动所有服务…' : '⏳ 正在关闭所有服务…';
+    $('doingSub').textContent = active ? '马上开始看视频、回私信' : '马上全部停下';
+    setPill($('presence'), 'warn', active ? '启动中…' : '关闭中…');
+  } else {
+    $('doing').textContent = active ? '⏳ 正在启动…' : '⏸ 已关闭所有服务';
+    $('doingSub').textContent = active ? '' : '需要时点“一键启动”。';
+    setPill($('presence'), 'warn', active ? '启动中…' : '已关闭');
+  }
+}
 const sb = $('sleep');
 if (sb) sb.addEventListener('click', async () => {
   sb.disabled = true; sb.textContent = '关闭中…';
-  try { const res = await apiPost('/api/sleep', {}); sb.textContent = res.ok ? '已关闭 ✓' : ('失败：' + String(res.error || '').slice(0, 20)); refresh(); }
+  paintSwitch(false, true);
+  try { const res = await apiPost('/api/sleep', {}); if (res.ok) { paintSwitch(false, false); sb.textContent = '已关闭 ✓'; refresh(); } else sb.textContent = '失败：' + String(res.error || '').slice(0, 20); }
   catch (err) { sb.textContent = '关闭失败：' + String(err.message || err).slice(0, 20); }
   setTimeout(() => { sb.disabled = false; sb.textContent = '⏹ 一键关闭'; }, 2500);
 });
 const wb = $('wake');
 if (wb) wb.addEventListener('click', async () => {
-  wb.disabled = true; wb.textContent = '叫醒中…';
-  try { const res = await apiPost('/api/wake', {}); wb.textContent = res.ok ? '已唤醒 ✓' : ('失败：' + String(res.error || '').slice(0, 20)); refresh(); }
-  catch (err) { wb.textContent = '唤醒失败：' + String(err.message || err).slice(0, 20); }
+  wb.disabled = true; wb.textContent = '启动中…';
+  paintSwitch(true, true);
+  try { const res = await apiPost('/api/wake', {}); if (res.ok) { paintSwitch(true, false); wb.textContent = '已启动 ✓'; refresh(); } else wb.textContent = '失败：' + String(res.error || '').slice(0, 20); }
+  catch (err) { wb.textContent = '启动失败：' + String(err.message || err).slice(0, 20); }
   setTimeout(() => { wb.disabled = false; wb.textContent = '🌞 一键启动'; }, 2500);
 });
 refresh();
