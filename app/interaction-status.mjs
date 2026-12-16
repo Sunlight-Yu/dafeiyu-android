@@ -22,10 +22,12 @@ export function interactionPresence({chat={},share={},watch={},modelReady=false,
   const freshAt = (value, age) => Number.isFinite(timeOf(value)) && now-timeOf(value)>=-1000 && now-timeOf(value)<age;
   const watchActive = watch.running === true && watch.worker?.alive === true && freshAt(watch.worker?.heartbeatAt, 5000);
   const watchPhase = watchActive && typeof watch.phase === 'string' ? watch.phase : null;
+    const watchIdle = !watchActive || watchPhase === 'waiting' || watchPhase === 'idle' || watchPhase === null;
+    const watchBusy = watchActive && !watchIdle;
   const progress=watch.shareProgress;
   const sharing=watchPhase==='sharing'&&progress?.status==='sharing'&&['total','currentIndex','completed','confirmed','notSent','skipped'].every(key=>Number.isSafeInteger(progress[key])&&progress[key]>=0)&&progress.total>0&&progress.currentIndex<=progress.total&&progress.completed<=progress.currentIndex&&progress.confirmed+progress.notSent+progress.skipped<=progress.completed;
   const watchInfo = { active:watchActive, phase:watchPhase,
-    label:watchActive ? (sharing?`正在分享 ${progress.currentIndex}/${progress.total}`:watchPhase==='model'?'正在挑选视频':'正在观看') : '未在观看',
+    label:watchBusy ? (sharing?`正在分享 ${progress.currentIndex}/${progress.total}`:watchPhase==='model'?'正在挑选视频':'正在观看') : (watchActive ? '等会儿再刷视频' : '未在观看'),
     reason:watchActive ? (sharing?`本批已处理 ${progress.completed}/${progress.total}，确认送达 ${progress.confirmed}，未发送 ${progress.notSent}，跳过 ${progress.skipped}。`:watchPhase==='model'?'自主观看正在挑选下一条视频。':'自主观看正在运行。') : '自主观看未运行或心跳已失效。' };
   const shareReviewCount = Array.isArray(share.needsReview) ? share.needsReview.length : 0;
   const shareNeedsReview = share.paused === true || share.recoveryRequired === true || shareReviewCount > 0;
@@ -64,11 +66,11 @@ export function interactionPresence({chat={},share={},watch={},modelReady=false,
     if (seeing && !generating && !hasAutomatic) return result('seeing', true, '在线 · 看到主人消息了', '已收到主人消息，正在查看。');
     if (hasAutomatic || pending.length || countOf(chat.recovery?.recoverableCount)>0) return result('replying',true,'在线 · 正在回复','正在处理许可会话的消息。');
     if (sharingActive(share)) return result('sharing',true,'在线 · 分享中','正在向许可会话分享当前作品，好友新消息仍会继续检查。');
-    return result('online',true,'在线 · 等待消息','正在检查许可好友与群聊的新消息。');
+    return result('online',true,'在线 · 空闲','等主人发消息，等会儿再刷视频。');
   })();
   let overall = reply;
-  if (watchActive && reply.status==='online') overall={...reply,status:'watching',label:watchPhase==='model'?'在线 · 挑选视频':'在线 · 看视频中',reason:'许可好友发来新消息时优先回复。'};
-  else if (watchActive && reply.online!==true) overall={...reply,status:reply.status==='offline'?'watching':reply.status,label:watchInfo.label+' · '+reply.label};
+  if (watchBusy && reply.status==='online') overall={...reply,status:'watching',label:watchPhase==='model'?'在线 · 挑选视频':'在线 · 看视频中',reason:'许可好友发来新消息时优先回复。'};
+  else if (watchBusy && reply.online!==true) overall={...reply,status:reply.status==='offline'?'watching':reply.status,label:watchInfo.label+' · '+reply.label};
   return {...overall,watch:watchInfo,reply,review};
 }
 

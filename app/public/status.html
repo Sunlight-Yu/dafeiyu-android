@@ -63,7 +63,7 @@
 <div class="wrap">
   <header>
     <img class="fish" src="/icon-192.png" alt="小鱼">
-    <h1>大肥鱼</h1>
+    <h1>阳光的大肥鱼</h1>
     <span id="presence" class="pill">载入中…</span>
   </header>
 
@@ -185,7 +185,8 @@ async function refresh() {
     }
 
     // 在干嘛
-    const watching = !!W.running;
+    const watchIdle = ['waiting', 'idle'].includes(W.phase || '');
+    const watching = !!W.running && !watchIdle;
     const chatOnline = !!C.running && pstatus === 'online';
     let doing, doingSub = '';
     if (watching) {
@@ -202,8 +203,8 @@ async function refresh() {
       doing = '👀 看到主人消息了';
       doingSub = '在线 · 看到主人消息了';
     } else if (chatOnline) {
-      doing = '💬 在线聊天 · 等主人发消息';
-      doingSub = (pres.reply && pres.reply.label) || '';
+      doing = '💬 等主人发消息';
+      doingSub = '等会儿再刷视频';
     } else if (C.running) {
       doing = '😴 在线待命';
       doingSub = (C.contacts && C.contacts[0] && C.contacts[0].reason) || pres.reason || '';

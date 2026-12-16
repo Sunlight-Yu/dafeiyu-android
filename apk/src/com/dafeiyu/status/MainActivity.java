@@ -546,7 +546,9 @@ public class MainActivity extends Activity {
 
         // 现在在干嘛
         String d, dsub = "";
-        if (watchRunning) {
+        String wphase = watch.optString("phase", "");
+        boolean watchBusy = watchRunning && !"waiting".equals(wphase) && !"idle".equals(wphase);
+        if (watchBusy) {
             d = "正在刷视频 · " + watch.optString("phase", "");
             JSONObject dec = watch.optJSONObject("lastDecision");
             if (dec != null) {
@@ -560,7 +562,7 @@ public class MainActivity extends Activity {
             }
         } else if (chatReplying) { d = "正在回复…"; dsub = "在线 · 正在回复"; }
         else if (chatSeeing) { d = "看到主人消息了"; dsub = "在线 · 看到主人消息了"; }
-        else if (chatOnline) { d = "在线聊天 · 等主人发消息"; dsub = plabel; }
+        else if (chatOnline) { d = "等主人发消息"; dsub = "等会儿再刷视频"; }
         else if (closedBySwitch) { d = "已关闭所有服务"; dsub = "点“一键启动”可以叫醒她"; }
         else if (chatRunning) { d = "在线待命"; dsub = preason; }
         else { d = "私信服务未运行"; dsub = preason; }

@@ -1,0 +1,360 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>🐟 小鱼状态</title>
+<link rel="icon" href="/icon-192.png">
+<link rel="manifest" href="/manifest.webmanifest">
+<meta name="theme-color" content="#0b1020">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="apple-touch-icon" href="/icon-192.png">
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #0b1020; color: #e8ecf8; font: 14px/1.5 -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; }
+  .wrap { max-width: 520px; margin: 0 auto; padding: 14px 12px 40px; }
+  header { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; }
+  .fish { width: 32px; height: 32px; border-radius: 50%; object-fit: cover; flex: none; }
+  h1 { font-size: 17px; margin: 0; font-weight: 600; flex: 1; }
+  #clock { font-size: 12px; color: #8b93b0; }
+  .pill { font-size: 11px; padding: 2px 8px; border-radius: 99px; background: #1c2440; color: #9aa3c0; transition: background .25s ease, color .25s ease; }
+  .pill.on { background: #123a2a; color: #4ade80; }
+  .pill.warn { background: #3a2f12; color: #fbbf24; }
+  .pill.bad { background: #3a1414; color: #f87171; }
+  .card { background: #121a33; border: 1px solid #1f2a4d; border-radius: 14px; padding: 12px 14px; margin-bottom: 10px; }
+  .card h2 { font-size: 12px; color: #8b93b0; margin: 0 0 6px; font-weight: 500; letter-spacing: .04em; }
+  .big { font-size: 15px; font-weight: 600; }
+  .sub { font-size: 12px; color: #9aa3c0; margin-top: 4px; word-break: break-word; }
+  .row { display: flex; gap: 10px; }
+  .row .card { flex: 1; margin-bottom: 10px; }
+  .bar { height: 6px; border-radius: 99px; background: #1c2440; margin-top: 8px; overflow: hidden; }
+  .bar > i { display: block; height: 100%; background: linear-gradient(90deg,#2f6bff,#4ade80); border-radius: 99px; width: 0%; transition: width .4s; }
+  .num { font-variant-numeric: tabular-nums; }
+  ul { margin: 0; padding: 0; list-style: none; }
+  li.ev { font-size: 12px; color: #c2c9dd; padding: 4px 0; border-top: 1px dashed #1f2a4d; display: flex; gap: 8px; }
+  li.ev:first-child { border-top: 0; }
+  .t { color: #6b7391; flex: none; font-variant-numeric: tabular-nums; width: 54px; }
+  .msg { font-size: 12.5px; }
+  .you { color: #93c5fd; }
+  .fishline { color: #4ade80; }
+  .err { color: #f87171; font-size: 12px; }
+  footer { text-align: center; color: #5b6380; font-size: 11px; margin-top: 6px; }
+  #install { display: block; width: 100%; margin: 4px 0 10px; padding: 10px; border-radius: 12px; border: 1px solid #2f6bff; background: #16213f; color: #cfe0ff; font-size: 14px; }
+  #wake { display: block; width: 100%; margin-top: 10px; padding: 12px; border-radius: 12px; border: 0; background: linear-gradient(90deg,#2f6bff,#4ade80); color: #08111f; font-size: 15px; font-weight: 700; }
+  #wake:disabled, #sleep:disabled { opacity: .7; }
+  #wake, #sleep { transition: transform .12s ease, filter .18s ease, opacity .18s ease; cursor: pointer; }
+  #wake:active, #sleep:active { transform: scale(.975); filter: brightness(1.08); }
+  #wake.busy, #sleep.busy { animation: busyPulse 1s ease-in-out infinite; }
+  #wake.busy::before, #sleep.busy::before { content: '⟳ '; display: inline-block; animation: spin 1.1s linear infinite; }
+  @keyframes busyPulse { 0%,100% { opacity: 1 } 50% { opacity: .6 } }
+  @keyframes spin { to { transform: rotate(360deg) } }
+  @keyframes btnIn { from { opacity: 0; transform: translateY(6px) scale(.98) } to { opacity: 1; transform: none } }
+  .btn-in { animation: btnIn .22s cubic-bezier(.2,.8,.2,1); }
+  @keyframes bump { 0% { transform: scale(1) } 40% { transform: scale(1.035) } 100% { transform: scale(1) } }
+  .bump { animation: bump .28s ease; }
+  #sleep { display: block; width: 100%; margin-top: 8px; padding: 10px; border-radius: 12px; border: 1px solid #7f1d1d; background: #2a1113; color: #fca5a5; font-size: 14px; }
+</style>
+<meta name="page-build" content="__PAGE_BUILD__">
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <img class="fish" src="/icon-192.png" alt="小鱼">
+    <h1>阳光的大肥鱼</h1>
+    <span id="presence" class="pill">载入中…</span>
+  </header>
+
+  <div class="card">
+    <h2>现在在干嘛</h2>
+    <div id="doing" class="big">…</div>
+    <div id="doingSub" class="sub"></div>
+    <button id="wake">🌞 一键启动</button>
+    <button id="sleep">⏹ 一键关闭</button>
+  </div>
+
+  <div class="row">
+    <div class="card">
+      <h2>今日请求</h2>
+      <div class="big num" id="req">-</div>
+      <div class="bar"><i id="reqBar"></i></div>
+      <div class="sub" id="reqSub"></div>
+    </div>
+    <div class="card">
+      <h2>今日观看</h2>
+      <div class="big num" id="min">-</div>
+      <div class="bar"><i id="minBar"></i></div>
+      <div class="sub" id="minSub"></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>最近对话</h2>
+    <ul id="chat"></ul>
+  </div>
+
+  <div class="card">
+    <h2>余额 · 每 15 分钟更新</h2>
+    <div id="balance" class="big num">-</div>
+    <div id="balanceSub" class="sub"></div>
+  </div>
+
+  <div class="card">
+    <h2>每条视频消耗（今天）</h2>
+    <ul id="videos"><li class="ev">载入中…</li></ul>
+  </div>
+
+  <div class="card">
+    <h2>最近一次观看决定</h2>
+    <div id="decision" class="big">-</div>
+    <div id="decisionSub" class="sub"></div>
+  </div>
+
+  <button id="install" hidden>＋ 添加到桌面</button>
+  <footer id="foot">每 5 秒自动刷新</footer>
+</div>
+<script>
+const $ = id => document.getElementById(id);
+let token = null;
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const hhmm = iso => { const d = new Date(iso); return isNaN(d) ? '' : d.toTimeString().slice(0,5); };
+
+async function api(path, retry = true) {
+  const r = await fetch(path, { headers: token ? { 'x-session-token': token } : {} });
+  if (r.status === 403 && retry) {
+    // 服务重启后 token 会变，遇到 403 重新取一次 bootstrap token 再试
+    try { await boot(); } catch {}
+    return api(path, false);
+  }
+  if (!r.ok) throw new Error(path + ' HTTP ' + r.status);
+  return r.json();
+}
+async function boot() {
+  const b = await api('/api/bootstrap');
+  token = b.token;
+}
+
+function setPill(el, cls, text) { el.className = 'pill ' + cls; el.textContent = text; }
+
+async function refresh() {
+  try {
+    if (!token) await boot();
+    const [W, C, I, V, U, S, B] = await Promise.all([
+      api('/api/watch/state'), api('/api/chat/state'), api('/api/interactions/state'),
+      api('/api/video/status'), api('/api/usage'), api('/api/state?since=0'), api('/api/billing')
+    ]);
+    lastChatState = C;
+
+    // 在线状态
+    const pres = I.presence || {};
+    const pstatus = pres.status || 'attention';
+    setPill($('presence'), pstatus === 'online' ? 'on' : pstatus === 'replying' ? 'on' : 'warn',
+      pres.label || (pstatus === 'online' ? '在线' : pstatus));
+    $('presence').title = pres.reason || '';
+    const chatReplying = pstatus === 'replying' || (C.contacts || []).some(c => c && c.pending && ['model', 'sending', 'outbound-wait', 'recovering'].includes(c.pending.phase));
+    const chatSeeingPhase = !chatReplying && (pstatus === 'seeing' || (C.contacts || []).some(c => c && c.pending && ['reading', 'observing'].includes(c.pending.phase)));
+    // 事件层保持：最近一条 message.received 之后还没有 reply.sent → 视为“看到主人消息了”（最多 60 秒）
+    const chatEvents = (C.events || []).filter(e => e.type === 'message.received' || e.type === 'reply.sent');
+    const lastRecvAt = chatEvents.filter(e => e.type === 'message.received').reduce((m, e) => (!m || e.at > m) ? e.at : m, null);
+    const lastSentAt = chatEvents.filter(e => e.type === 'reply.sent').reduce((m, e) => (!m || e.at > m) ? e.at : m, null);
+    const awaitingReply = Boolean(lastRecvAt) && Date.now() - Date.parse(lastRecvAt) < 60_000 && (!lastSentAt || lastSentAt < lastRecvAt);
+    const chatSeeing = !chatReplying && (chatSeeingPhase || awaitingReply);
+    if (chatReplying) setPill($('presence'), 'on', '在线 · 正在回复');
+    else if (chatSeeing) setPill($('presence'), 'on', '在线 · 看到主人消息了');
+    if (!W.running && !C.running && I.policy && I.policy.enabled === false) setPill($('presence'), 'warn', '已关闭');
+
+    // 开关状态：开着→一键关闭；正在启动→按钮显示“正在启动…”；关着→一键启动
+    const closedBySwitch = !W.running && !C.running && I.policy && I.policy.enabled === false;
+    const starting = !closedBySwitch && !W.running && !C.running && !chatReplying && !chatSeeing && (C.starting === true || pstatus === 'preparing');
+    if (!togglePending) {
+      const active = Boolean(W.running) || Boolean(C.running);
+      const wbtn = $('wake'), sbtn = $('sleep');
+      const showBtn = (el, show) => { if (!el) return; if (show) { if (el.style.display !== 'block') { el.style.display = 'block'; el.classList.remove('btn-in'); void el.offsetWidth; el.classList.add('btn-in'); } } else if (el.style.display !== 'none') el.style.display = 'none'; };
+      if (active) {
+        showBtn(wbtn, false); showBtn(sbtn, true);
+        if (sbtn) { sbtn.disabled = false; sbtn.classList.remove('busy'); setText(sbtn, '⏹ 一键关闭'); }
+      } else if (starting) {
+        showBtn(wbtn, true); showBtn(sbtn, false);
+        if (wbtn) { wbtn.disabled = true; wbtn.classList.add('busy'); setText(wbtn, '正在启动…'); }
+      } else {
+        showBtn(wbtn, true); showBtn(sbtn, false);
+        if (wbtn) { wbtn.disabled = false; wbtn.classList.remove('busy'); setText(wbtn, '🌞 一键启动'); }
+      }
+    }
+
+    // 在干嘛
+    const watchIdle = ['waiting', 'idle'].includes(W.phase || '');
+    const watching = !!W.running && !watchIdle;
+    const chatOnline = !!C.running && pstatus === 'online';
+    let doing, doingSub = '';
+    if (watching) {
+      doing = '📺 正在刷视频 · ' + (W.phase || '');
+      const d = W.lastDecision || {};
+      doingSub = (d.action ? '刚判断：' + d.action + ' — ' : '') + (d.reason || '');
+    } else if (starting) {
+      doing = '⏳ 正在启动…';
+      doingSub = pres.reason || pres.label || '正在准备回复通道';
+    } else if (chatReplying) {
+      doing = '💬 正在回复…';
+      doingSub = '在线 · 正在回复';
+    } else if (chatSeeing) {
+      doing = '👀 看到主人消息了';
+      doingSub = '在线 · 看到主人消息了';
+    } else if (chatOnline) {
+      doing = '💬 等主人发消息';
+      doingSub = '等会儿再刷视频';
+    } else if (C.running) {
+      doing = '😴 在线待命';
+      doingSub = (C.contacts && C.contacts[0] && C.contacts[0].reason) || pres.reason || '';
+    } else if (I.policy && I.policy.enabled === false) {
+      doing = '⏸ 已关闭所有服务';
+      doingSub = '需要时点“一键启动”。';
+    } else {
+      doing = '⛔ 私信服务未运行';
+      doingSub = pres.reason || '';
+    }
+    setText($('doing'), doing);
+    setText($('doingSub'), doingSub);
+
+    // 额度
+    const daily = V.daily || {};
+    const requests = daily.requests ?? 0, rlimit = daily.requestLimit;
+    setText($('req'), rlimit ? requests + ' / ' + rlimit : String(requests));
+    $('reqBar').style.width = rlimit ? Math.min(100, requests / rlimit * 100) + '%' : '0%';
+    $('reqSub').textContent = rlimit ? '剩 ' + (daily.remainingRequests ?? 0) + ' 次' : '不限';
+    const usedMin = Math.round((daily.usedSeconds || 0) / 60 * 10) / 10;
+    const limitMin = daily.timeLimitMinutes;
+    setText($('min'), limitMin ? usedMin + ' / ' + limitMin + ' 分' : usedMin + ' 分');
+    $('minBar').style.width = limitMin ? Math.min(100, usedMin / limitMin * 100) + '%' : '0%';
+    $('minSub').textContent = V.allowed ? '可观看' : (V.reason || '');
+
+    // 余额与每条视频消耗
+    try {
+      if (B && B.balance) {
+        setText($('balance'), '¥' + Number(B.balance.totalBalance).toFixed(2));
+        const bits = [];
+        if (B.todayUsage) bits.push('今日估算消耗 ¥' + (B.costToday || 0).toFixed(2));
+        if (B.todaySpent != null) bits.push('余额实际变化 ¥' + B.todaySpent.toFixed(2) + (B.todayBaselineAt ? '（自 ' + hhmm(new Date(B.todayBaselineAt).toISOString()) + ' 起）' : ''));
+        if (B.fetchedAt) bits.push('余额更新于 ' + hhmm(new Date(B.fetchedAt).toISOString()));
+        if (B.lastError) bits.push('余额刷新失败：' + B.lastError);
+        $('balanceSub').textContent = bits.join(' · ');
+        const vids = Array.isArray(B.videos) ? B.videos : [];
+        $('videos').innerHTML = vids.length ? vids.slice(0, 8).map(v => {
+          const title = String(v.title || v.id || '未知作品').slice(0, 24);
+          const tok = v.totalTokens ? (v.totalTokens >= 1000 ? Math.round(v.totalTokens / 100) / 10 + 'k' : String(v.totalTokens)) : '0';
+          const cost = v.estimatedCost != null ? ' · ≈¥' + Number(v.estimatedCost).toFixed(3) : '';
+          return '<li class="ev"><span class="t">' + (v.decisions || 0) + ' 次</span><span>' + esc(title) + ' · ' + tok + ' tok' + cost + '</span></li>';
+        }).join('') : '<li class="ev">今天还没有观看记录</li>';
+      } else {
+        $('balance').textContent = '—';
+        $('balanceSub').textContent = (B && B.lastError) || '还没有余额数据';
+        $('videos').innerHTML = '<li class="ev">暂无数据</li>';
+      }
+    } catch (e) {
+      $('balanceSub').textContent = '余额信息读取失败';
+    }
+
+    // 最近决定
+    const d = W.lastDecision || {};
+    $('decision').textContent = d.action ? d.action + ' — ' + (d.reason || '') : '还没有观看记录';
+    $('decisionSub').textContent = (W.lastError ? '上次错误：' + W.lastError : '') +
+      (d.reflection ? ' ｜ 反思：' + d.reflection : '');
+
+    $('foot').textContent = '最后刷新 ' + new Date().toTimeString().slice(0,8) + ' · 状态实时刷新 / 数据 5 秒';
+  } catch (err) {
+    $('foot').textContent = '刷新失败：' + err.message;
+  }
+}
+let lastChatState = null;
+let togglePending = false;
+let lastRecent = null;
+async function refreshChat() {
+  try { lastRecent = await api('/api/chat/recent'); } catch {}
+  renderChat();
+}
+function renderChat() {
+  const R = lastRecent, C = lastChatState || {};
+    if (R && Array.isArray(R.messages) && R.messages.length) {
+      const rows = R.messages.slice(-8).map(m => {
+        const mine = m.sender === 'outgoing';
+        const t = m.at ? (isNaN(new Date(m.at)) ? String(m.at) : hhmm(m.at)) : '';
+        let body = m.text || '';
+        if (!body && (m.kind === 'video' || m.kind === 'image' || m.kind === 'emoji' || m.kind === 'voice')) {
+          body = m.kind === 'video' ? ('🎬 转发了视频' + (m.mediaAuthor ? '（@' + m.mediaAuthor + '）' : '')) : ({image:'🖼️ 图片',emoji:'😀 表情',voice:'🎤 语音'})[m.kind];
+        }
+        return '<li class="ev"><span class="t">' + esc(t) + '</span><span class="' + (mine ? 'fishline' : 'you') + '">' + (mine ? '小鱼：' : '主人：') + esc(body || '（消息）') + '</span></li>';
+      }).reverse();
+      $('chat').innerHTML = rows.join('');
+    } else {
+    const cev = (C.events || []).filter(e => e.type === 'message.received' || e.type === 'reply.sent' || e.type === 'reply.failed').slice(-6).reverse();
+    $('chat').innerHTML = cev.length ? cev.map(e => {
+      if (e.type === 'message.received') {
+        const txt = (e.messages || []).map(m => m.text).filter(Boolean).join(' / ');
+        return '<li class="ev"><span class="t">' + hhmm(e.at) + '</span><span class="you">主人：' + esc(txt) + '</span></li>';
+      }
+      if (e.type === 'reply.sent') return '<li class="ev"><span class="t">' + hhmm(e.at) + '</span><span class="fishline">小鱼：' + esc(e.text) + '</span></li>';
+      return '<li class="ev"><span class="t">' + hhmm(e.at) + '</span><span class="err">回复失败：' + esc(e.message || e.code || '') + '</span></li>';
+    }).join('') : '<li class="ev">暂时没有新对话</li>';
+    }
+
+
+}
+let installPrompt = null;
+window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installPrompt = e; const b = $('install'); if (b) { b.hidden = false; } });
+const ib = $('install');
+if (ib) ib.addEventListener('click', async () => { if (!installPrompt) return; installPrompt.prompt(); await installPrompt.userChoice; installPrompt = null; ib.hidden = true; });
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('/sw.js').then(reg => { reg.update?.().catch(() => {}); }).catch(() => {});
+  navigator.serviceWorker.addEventListener('controllerchange', () => { setTimeout(() => location.reload(), 300); });
+}
+const PAGE_BUILD = (document.querySelector('meta[name="page-build"]') || {}).content || '';
+if (PAGE_BUILD && PAGE_BUILD !== '__PAGE_BUILD__') {
+  const checkBuild = async () => {
+    try { const res = await api('/api/page-build'); if (res && res.build && res.build !== PAGE_BUILD) location.reload(); } catch {}
+  };
+  setInterval(checkBuild, 15000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) checkBuild(); });
+  window.addEventListener('focus', checkBuild);
+}
+async function apiPost(path, body) {
+  const r = await fetch(path, { method: 'POST', headers: { ...(token ? { 'x-session-token': token } : {}), 'content-type': 'application/json' }, body: JSON.stringify(body || {}) });
+  if (r.status === 403) { try { await boot(); } catch {} return apiPost(path, body); }
+  const text = await r.text(); let data = null; try { data = JSON.parse(text); } catch {}
+  if (!r.ok) throw new Error((data && data.error) || ('HTTP ' + r.status));
+  return data;
+}
+const setText = (el, text) => { if (!el) return; if (el.textContent !== text) { el.textContent = text; el.classList.remove('bump'); void el.offsetWidth; el.classList.add('bump'); } };
+async function toggleButton(btn, path, idleLabel, busyLabel, failLabel) {
+  if (!btn) return;
+  togglePending = true;
+  btn.disabled = true; btn.classList.add('busy'); btn.textContent = busyLabel;
+  let failed = '';
+  try { const res = await apiPost(path, {}); if (res && res.ok === false) failed = String(res.error || '').slice(0, 24); }
+  catch (err) { failed = String(err.message || err).slice(0, 24); }
+  togglePending = false;
+  await refresh();            // 先刷新真实状态，界面跟着真实状态走
+  if (failed) { btn.textContent = failLabel.replace('%s', failed); setTimeout(() => { btn.textContent = idleLabel; }, 2200); }
+}
+const sb = $('sleep');
+if (sb) sb.addEventListener('click', () => { void toggleButton(sb, '/api/sleep', '⏹ 一键关闭', '关闭中…', '关闭失败：%s'); });
+const wb = $('wake');
+if (wb) wb.addEventListener('click', () => { void toggleButton(wb, '/api/wake', '🌞 一键启动', '启动中…', '启动失败：%s'); });
+let liveDigest = '';
+async function liveLoop() {
+  try {
+    const res = await api('/api/live?since=' + encodeURIComponent(liveDigest));
+    if (res && res.digest) liveDigest = res.digest;
+    if (res && res.changed) await refresh();
+  } catch (err) { await new Promise(resolve => setTimeout(resolve, 1200)); }
+  setTimeout(liveLoop, 60);
+}
+refresh();
+liveLoop();
+setInterval(refresh, 5000);
+refreshChat();
+setInterval(refreshChat, 5000);
+</script>
+</body>
+</html>
