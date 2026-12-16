@@ -1,6 +1,6 @@
 # 06 · 状态看板与原生 App
 
-本仓库有两套“看状态”的客户端：**Web 看板**（`/status`，可当 PWA）和**原生 Android App**（`apk/`，当前 2.9）。
+本仓库有两套“看状态”的客户端：**Web 看板**（`/status`，可当 PWA）和**原生 Android App**（`apk/`，当前 3.0）。
 它们都读同一个本机服务 `http://127.0.0.1:3218`。
 
 ---
@@ -42,9 +42,9 @@
 
 ---
 
-## 2. 原生 App（`apk/`，2.9）
+## 2. 原生 App（`apk/`，3.0）
 
-包名：`com.dafeiyu.status`　应用名：`小鱼状态`　版本：2.9（versionCode 12）
+包名：`com.dafeiyu.status`　应用名：`小鱼状态`　版本：3.0（versionCode 13）
 
 ### 2.1 特性
 
@@ -54,7 +54,7 @@
 - 「今日」卡：**请求/观看两栏**（进度条、剩余、原因）；
 - 「最近对话」卡：最近 8 条（主人粉/小鱼蓝；分享卡片显示作者）；
 - 「余额」卡：余额、今日估算消耗、余额实际变化（自 HH:MM 起）、更新时间；
-- 「每条视频消耗（今天）」卡：分行列表（次数小标签 + 标题/作者/tokens + 右侧金额，带分隔线）；
+- 「每条视频消耗（今天）」卡：分行列表（标题最多两行 + 下方 meta 行「次数 · @作者 · tokens」+ 右侧金额，分隔线）；
 - 「最近一次观看决定」卡：动作标签（停留/换片/搜索…）+ 理由 + 浅色「想法」块（反思）+ 上次错误；
 - 「现在在干嘛」在观看时附「正在看：作品标题」；
 - 底部「更新于 HH:mm:ss」；
@@ -132,8 +132,8 @@ java -jar /path/to/build-tools/lib/apksigner.jar verify --print-certs out/小鱼
 - `res/mipmap-*/ic_launcher.png`：图标（浅粉白底 + 头像 + 玫瑰环）；
 - 想换头像：替换 `avatar-big.jpg` 后按相同方式裁圆；或者直接改 `avatar.png`；
 - 构建工具：`PIL`（Python）；
-- 字体：`assets/fonts/cute.ttf` 是站酷快乐体（ZCOOL KuaiLe，OFL），许可文件 `assets/fonts/OFL-ZCOOLKuaiLe.txt`；`aapt2 link` 要加 `-A assets` 才会打进包；
-- 标题/数值/标签用 Q 版圆体，正文用系统圆体（`sans-serif-rounded`）；字号整体比之前小一档。
+- 字体：`assets/fonts/cute.ttf` 是资源圆体 Regular（标题），`assets/fonts/body.ttf` 是 Light（正文），均为 OFL；许可文件 `assets/fonts/OFL-ResourceHanRounded.txt`；为控制体积已裁到 GB2312 常用字（7553 字形，缺字由系统回退）；`aapt2 link` 要加 `-A assets` 才会打进包；
+- 标题/数值/标签用 Regular，正文用 Light；字号整体比 2.8 小一档。
 
 ### 2.6 版本历史
 
@@ -150,6 +150,7 @@ java -jar /path/to/build-tools/lib/apksigner.jar verify --print-certs out/小鱼
 | 2.7 | 补齐看板功能：余额明细/每条视频消耗/最近一次观看决定+反思/最近动态/正在看的作品 |
 | 2.8 | 去掉最近动态；视频消耗与观看决定重新排版（标签/分行/分隔线/想法块）并配动画 |
 | 2.9 | 字体美化：内置站酷快乐体（Q 版不粗）；小标题与正文分层；字号整体调小 |
+| 3.0 | 字体换资源圆体（Regular/Light，OFL）；视频消耗重排（标题+元信息一行、右侧金额）；全部页面细节统一 |
 
 ---
 

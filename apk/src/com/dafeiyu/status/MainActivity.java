@@ -133,7 +133,7 @@ public class MainActivity extends Activity {
     @Override protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         try { display = Typeface.createFromAsset(getAssets(), "fonts/cute.ttf"); } catch (Exception e) { display = Typeface.DEFAULT_BOLD; }
-        body = Typeface.create("sans-serif-rounded", Typeface.NORMAL);
+        try { body = Typeface.createFromAsset(getAssets(), "fonts/body.ttf"); } catch (Exception e) { body = Typeface.create("sans-serif-rounded", Typeface.NORMAL); }
         buildUi();
         startThreads();
     }
@@ -572,7 +572,9 @@ public class MainActivity extends Activity {
         lastVideosKey = key.toString();
         videoBox.removeAllViews();
         if (videos == null || videos.length() == 0) {
-            videoBox.addView(tv("今天还没有观看记录", 12.5f, SUB), lp(2, 2));
+            TextView empty = tv("今天还没有观看记录", 12.5f, SUB);
+            empty.setGravity(Gravity.CENTER);
+            videoBox.addView(empty, lp(8, 6));
             return;
         }
         int shown = Math.min(5, videos.length());
@@ -581,40 +583,40 @@ public class MainActivity extends Activity {
             if (v == null) continue;
             if (i > 0) {
                 View line = new View(this);
-                line.setBackgroundColor(0xFFF0EDF4);
+                line.setBackgroundColor(0xFFF1EEF5);
                 LinearLayout.LayoutParams dl = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(1));
-                dl.topMargin = dp(8); dl.bottomMargin = dp(8);
+                dl.topMargin = dp(9); dl.bottomMargin = dp(9);
                 videoBox.addView(line, dl);
             }
             LinearLayout row = new LinearLayout(this);
             row.setOrientation(LinearLayout.HORIZONTAL);
-            row.setGravity(Gravity.CENTER_VERTICAL);
-            TextView badge = tv(v.optInt("decisions", 0) + " 次", 11, 0xFFB75A93);
-            badge.setTypeface(display);
-            badge.setPadding(dp(8), dp(3), dp(8), dp(3));
-            badge.setBackground(roundBg(0xFFF8EDF4, 8, 0));
-            row.addView(badge);
-            LinearLayout mid = new LinearLayout(this);
-            mid.setOrientation(LinearLayout.VERTICAL);
-            mid.setPadding(dp(10), 0, dp(8), 0);
+            row.setGravity(Gravity.TOP);
+            LinearLayout left = new LinearLayout(this);
+            left.setOrientation(LinearLayout.VERTICAL);
             String title = v.optString("title", v.optString("id", "未知作品"));
-            TextView t1 = tv(title, 12.5f, TEXT);
+            TextView t1 = tv(title, 13, TEXT);
             t1.setMaxLines(2);
             t1.setEllipsize(android.text.TextUtils.TruncateAt.END);
-            mid.addView(t1);
+            left.addView(t1);
             String author = v.optString("author", "");
             long total = v.optLong("totalTokens", 0);
             String tok = total >= 1000 ? String.format(Locale.US, "%.1fk", total / 1000.0) : String.valueOf(total);
-            mid.addView(tv((author.isEmpty() ? "" : "@" + author + " · ") + tok + " tok", 10.5f, SUB), lp(3, 0));
-            row.addView(mid, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
+            StringBuilder meta = new StringBuilder();
+            meta.append(v.optInt("decisions", 0)).append(" 次");
+            if (!author.isEmpty()) meta.append(" · @").append(author);
+            meta.append(" · ").append(tok).append(" tokens");
+            left.addView(tv(meta.toString(), 10.5f, SUB), lp(4, 0));
+            row.addView(left, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
             if (v.has("estimatedCost")) {
-                TextView cost = tv(String.format(Locale.US, "约¥%.3f", v.optDouble("estimatedCost", 0)), 11.5f, 0xFF9A5B7F);
-                cost.setTypeface(display);
-                row.addView(cost);
+                TextView cost = tv(String.format(Locale.US, "约¥%.3f", v.optDouble("estimatedCost", 0)), 12, 0xFFC2477F);
+                if (display != null) cost.setTypeface(display);
+                LinearLayout.LayoutParams cl = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+                cl.leftMargin = dp(10);
+                row.addView(cost, cl);
             }
             row.setAlpha(0f);
             row.setTranslationY(dp(6));
-            videoBox.addView(row, lp(0, 0));
+            videoBox.addView(row);
             row.animate().alpha(1f).translationY(0f).setDuration(260).setStartDelay(i * 45).start();
         }
     }
