@@ -294,6 +294,21 @@ export function createApiServer({ controller, config, personaMemory, watchServic
             } catch (error) { result.ok = false; result.error = String(error?.message || error).slice(0, 160); }
             return reply(response, result.ok ? 200 : 409, result);
       }
+      if (request.method === 'POST' && url.pathname === '/api/sleep') {
+        const body = await readJson(request);
+        if (Object.keys(body).length) return reply(response, 400, { error: '一键关闭不接受参数。' });
+        const result = { ok: true, steps: [] };
+        try {
+          if (watchSchedule?.state?.().policy?.enabled === true) { await watchSchedule.configure({ enabled: false }, { explicit: true }); result.steps.push('自动观看'); }
+          try { await watchService?.stop?.({ explicit: true }); } catch {}
+          try { videoLimits?.endSession?.({ explicit: true, reason: '用户一键关闭。' }); } catch {}
+          try { await enforceVideo?.(); } catch {}
+          if (friendInteractions?.state?.().enabled !== false) { await friendInteractions.configure({ enabled: false }, { explicit: true }); result.steps.push('私信互动'); }
+          try { if (shareService?.state?.().enabled === true) { await shareService.configure({ enabled: false }, { explicit: true }); result.steps.push('自主分享'); } } catch {}
+          result.watching = watchService?.state?.().status || '';
+        } catch (error) { result.ok = false; result.error = String(error?.message || error).slice(0, 160); }
+        return reply(response, result.ok ? 200 : 409, result);
+      }
       if (url.pathname.startsWith('/api/watch/')) {
         if (!watchService) return reply(response, 503, { error: '自主观看模块尚未就绪。' });
         if (request.method === 'GET' && url.pathname === '/api/watch/schedule') return reply(response,200,watchSchedule.state());
@@ -802,6 +817,16 @@ export async function startApiServer({ port = Number(process.env.DOUYIN_API_PORT
   server.watchSchedule.start();
   server.billingService?.start?.();
   void server.friendInteractions.start();
+  if (process.env.FISH_AUTOSTART === '1') {
+    // 由 DSH 引擎启动器（开机/引擎重启）带起时：自动恢复私信互动、自动观看、自主分享
+    try {
+      if (server.friendInteractions?.state?.().enabled !== true) await server.friendInteractions.configure({ enabled: true }, { explicit: true });
+      if (server.watchSchedule?.state?.().policy?.enabled !== true) await server.watchSchedule.configure({ enabled: true }, { explicit: true });
+      try { if (shareService?.state?.().enabled !== true) await shareService.configure({ enabled: true }, { explicit: true }); } catch (error) { console.error('开机自启：分享未恢复 ' + String(error?.message || error).slice(0, 80)); }
+      const pendingTick = server.watchSchedule?.tick?.(); pendingTick?.catch?.(() => {});
+      console.log('开机自启：已尝试唤醒');
+    } catch (error) { console.error('开机自启唤醒失败：' + String(error?.message || error).slice(0, 120)); }
+  }
   console.log(`大肥鱼 · 视频助手：http://127.0.0.1:${server.address().port}`);
   console.log(`模型：${config.model}；凭据：${config.apiKey ? '已在内存读取' : '未配置'}`);
   const signalHandlers = ['SIGINT', 'SIGTERM'].map(signal => {
