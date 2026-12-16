@@ -1,6 +1,6 @@
 # 06 · 状态看板与原生 App
 
-本仓库有两套“看状态”的客户端：**Web 看板**（`/status`，可当 PWA）和**原生 Android App**（`apk/`，当前 2.8）。
+本仓库有两套“看状态”的客户端：**Web 看板**（`/status`，可当 PWA）和**原生 Android App**（`apk/`，当前 2.9）。
 它们都读同一个本机服务 `http://127.0.0.1:3218`。
 
 ---
@@ -42,9 +42,9 @@
 
 ---
 
-## 2. 原生 App（`apk/`，2.8）
+## 2. 原生 App（`apk/`，2.9）
 
-包名：`com.dafeiyu.status`　应用名：`小鱼状态`　版本：2.8（versionCode 11）
+包名：`com.dafeiyu.status`　应用名：`小鱼状态`　版本：2.9（versionCode 12）
 
 ### 2.1 特性
 
@@ -89,7 +89,7 @@ mkdir -p build/compiled
 
 # 2) 链接资源与清单，并生成 R.java（!! 一定要 --java，否则引用 R.drawable 会编译不过）
 ./aapt2 link -o build/base.apk -I "$ANDROID_JAR" --manifest AndroidManifest.xml \
-  --java gen --min-sdk-version 24 --target-sdk-version 34 build/compiled/*.flat
+  --java gen --min-sdk-version 24 --target-sdk-version 34 -A assets build/compiled/*.flat
 
 # 3) 编译 Java（R.java + MainActivity.java）
 mkdir -p out
@@ -126,12 +126,14 @@ java -jar /path/to/build-tools/lib/apksigner.jar verify --print-certs out/小鱼
 - 如果换了签名：必须先卸载旧 App 再装（否则安装失败）；
 - 编译产物放 `/sdcard/Download/DSH-Go/`，用文件管理点开安装（允许未知来源）。
 
-### 2.5 图标 / 头像
+### 2.5 图标 / 头像 / 字体
 
 - `res/drawable/avatar.png`：顶部圆形头像（白边 + 粉环）；来源是抖音账号头像（圆裁）；
 - `res/mipmap-*/ic_launcher.png`：图标（浅粉白底 + 头像 + 玫瑰环）；
 - 想换头像：替换 `avatar-big.jpg` 后按相同方式裁圆；或者直接改 `avatar.png`；
-- 构建工具：`PIL`（Python）。
+- 构建工具：`PIL`（Python）；
+- 字体：`assets/fonts/cute.ttf` 是站酷快乐体（ZCOOL KuaiLe，OFL），许可文件 `assets/fonts/OFL-ZCOOLKuaiLe.txt`；`aapt2 link` 要加 `-A assets` 才会打进包；
+- 标题/数值/标签用 Q 版圆体，正文用系统圆体（`sans-serif-rounded`）；字号整体比之前小一档。
 
 ### 2.6 版本历史
 
@@ -147,6 +149,7 @@ java -jar /path/to/build-tools/lib/apksigner.jar verify --print-certs out/小鱼
 | 2.6 | 分组式简洁看板（节标题在卡外、额度合并双栏） |
 | 2.7 | 补齐看板功能：余额明细/每条视频消耗/最近一次观看决定+反思/最近动态/正在看的作品 |
 | 2.8 | 去掉最近动态；视频消耗与观看决定重新排版（标签/分行/分隔线/想法块）并配动画 |
+| 2.9 | 字体美化：内置站酷快乐体（Q 版不粗）；小标题与正文分层；字号整体调小 |
 
 ---
 

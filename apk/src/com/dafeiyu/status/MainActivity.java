@@ -66,6 +66,7 @@ public class MainActivity extends Activity {
     private TextView updated;
     private String lastPill = "", lastDoing = "", lastDoingSub = "", lastReq = "", lastMin = "", lastBal = "";
     private final Handler ui = new Handler(Looper.getMainLooper());
+    private Typeface display, body;
 
     private static class Snap { JSONObject inter, chat, watch, video, bill, recent, state; }
 
@@ -77,7 +78,7 @@ public class MainActivity extends Activity {
         if (strokeColor != 0) g.setStroke(dp(1), strokeColor);
         return g;
     }
-    private TextView tv(String text, float sp, int color) { TextView t = new TextView(this); t.setText(text); t.setTextSize(sp); t.setTextColor(color); return t; }
+    private TextView tv(String text, float sp, int color) { TextView t = new TextView(this); t.setText(text); t.setTextSize(sp); t.setTextColor(color); if (body != null) t.setTypeface(body); return t; }
     private LinearLayout.LayoutParams lp(int top, int bottom) { LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT); p.topMargin = dp(top); p.bottomMargin = dp(bottom); return p; }
     private LinearLayout card() {
         LinearLayout c = new LinearLayout(this);
@@ -98,7 +99,7 @@ public class MainActivity extends Activity {
         dot.setBackground(d);
         row.addView(dot, new LinearLayout.LayoutParams(dp(4), dp(13)));
         TextView t = tv(text, 12.5f, 0xFFB75A93);
-        t.setTypeface(Typeface.DEFAULT_BOLD);
+        t.setTypeface(display);
         LinearLayout.LayoutParams tl = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
         tl.leftMargin = dp(7);
         row.addView(t, tl);
@@ -131,13 +132,15 @@ public class MainActivity extends Activity {
 
     @Override protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        try { display = Typeface.createFromAsset(getAssets(), "fonts/cute.ttf"); } catch (Exception e) { display = Typeface.DEFAULT_BOLD; }
+        body = Typeface.create("sans-serif-rounded", Typeface.NORMAL);
         buildUi();
         startThreads();
     }
 
     private void addSection(LinearLayout root, String text) {
-        TextView t = tv(text, 12.5f, 0xFF8B8497);
-        t.setTypeface(Typeface.DEFAULT_BOLD);
+        TextView t = tv(text, 12, 0xFF8B8497);
+        t.setTypeface(display);
         t.setLetterSpacing(0.02f);
         LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
         p.topMargin = dp(10); p.bottomMargin = dp(6); p.leftMargin = dp(4);
@@ -162,12 +165,12 @@ public class MainActivity extends Activity {
         LinearLayout names = new LinearLayout(this);
         names.setOrientation(LinearLayout.VERTICAL);
         names.setPadding(dp(10), 0, 0, 0);
-        TextView title = tv("大肥鱼", 19, TEXT);
-        title.setTypeface(Typeface.DEFAULT_BOLD);
+        TextView title = tv("大肥鱼", 17.5f, TEXT);
+        title.setTypeface(display);
         names.addView(title);
-        names.addView(tv("主人的小女仆", 11, SUB));
+        names.addView(tv("主人的小女仆", 10.5f, SUB));
         header.addView(names, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
-        pill = tv("连接中…", 11, GREY_TX);
+        pill = tv("连接中…", 10.5f, GREY_TX);
         pill.setPadding(dp(10), dp(5), dp(10), dp(5));
         pill.setBackground(roundBg(GREY_BG, 99, 0));
         header.addView(pill);
@@ -176,17 +179,17 @@ public class MainActivity extends Activity {
 
         addSection(root, "现在在干嘛");
         LinearLayout now = card();
-        doing = tv("…", 20, TEXT);
-        doing.setTypeface(Typeface.DEFAULT_BOLD);
+        doing = tv("…", 18, TEXT);
+        doing.setTypeface(display);
         now.addView(doing, lp(0, 0));
-        doingSub = tv("", 12.5f, SUB);
+        doingSub = tv("", 12, SUB);
         now.addView(doingSub, lp(6, 0));
         wake = new Button(this);
         wake.setText("一键启动");
         wake.setAllCaps(false);
-        wake.setTextSize(16);
+        wake.setTextSize(15);
         wake.setTextColor(Color.WHITE);
-        wake.setTypeface(Typeface.DEFAULT_BOLD);
+        wake.setTypeface(display);
         GradientDrawable wg = new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, new int[]{0xFFEE8FB5, 0xFFE86A9A});
         wg.setCornerRadius(dp(16));
         wake.setBackground(wg);
@@ -197,8 +200,9 @@ public class MainActivity extends Activity {
         sleep = new Button(this);
         sleep.setText("一键关闭");
         sleep.setAllCaps(false);
-        sleep.setTextSize(15);
+        sleep.setTextSize(14);
         sleep.setTextColor(0xFFB2576E);
+        sleep.setTypeface(display);
         sleep.setBackground(roundBg(0xFFF7EEF3, 16, 0xFFEADCE5));
         sleep.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { toggle("/api/sleep", "关闭中…"); } });
         bouncePress(sleep);
@@ -211,9 +215,9 @@ public class MainActivity extends Activity {
         quotas.setOrientation(LinearLayout.HORIZONTAL);
         LinearLayout col1 = new LinearLayout(this);
         col1.setOrientation(LinearLayout.VERTICAL);
-        col1.addView(tv("请求", 12, SUB));
-        req = tv("-", 25, TEXT);
-        req.setTypeface(Typeface.DEFAULT_BOLD);
+        col1.addView(tv("请求", 11.5f, SUB));
+        req = tv("-", 22, TEXT);
+        req.setTypeface(display);
         col1.addView(req, lp(4, 0));
         reqBar = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
         reqBar.setMax(100);
@@ -221,7 +225,7 @@ public class MainActivity extends Activity {
         reqBar.setLayoutParams(new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(6)));
         reqBar.setPadding(0, 0, 0, 0);
         col1.addView(reqBar, lp(10, 0));
-        reqSub = tv("", 11, SUB);
+        reqSub = tv("", 10.5f, SUB);
         col1.addView(reqSub, lp(6, 0));
         quotas.addView(col1, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
         View divider = new View(this);
@@ -231,9 +235,9 @@ public class MainActivity extends Activity {
         quotas.addView(divider, dv);
         LinearLayout col2 = new LinearLayout(this);
         col2.setOrientation(LinearLayout.VERTICAL);
-        col2.addView(tv("观看", 12, SUB));
-        min = tv("-", 25, TEXT);
-        min.setTypeface(Typeface.DEFAULT_BOLD);
+        col2.addView(tv("观看", 11.5f, SUB));
+        min = tv("-", 22, TEXT);
+        min.setTypeface(display);
         col2.addView(min, lp(4, 0));
         minBar = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
         minBar.setMax(100);
@@ -241,7 +245,7 @@ public class MainActivity extends Activity {
         minBar.setLayoutParams(new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(6)));
         minBar.setPadding(0, 0, 0, 0);
         col2.addView(minBar, lp(10, 0));
-        minSub = tv("", 11, SUB);
+        minSub = tv("", 10.5f, SUB);
         col2.addView(minSub, lp(6, 0));
         quotas.addView(col2, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
         root.addView(quotas, lp(6, 12));
@@ -257,10 +261,10 @@ public class MainActivity extends Activity {
 
         addSection(root, "余额");
         LinearLayout billCard = card();
-        balance = tv("¥-", 25, TEXT);
-        balance.setTypeface(Typeface.DEFAULT_BOLD);
+        balance = tv("¥-", 22, TEXT);
+        balance.setTypeface(display);
         billCard.addView(balance);
-        balanceSub = tv("", 11.5f, SUB);
+        balanceSub = tv("", 11, SUB);
         billCard.addView(balanceSub, lp(5, 0));
         root.addView(billCard, lp(6, 10));
         entrance.add(billCard);
@@ -275,26 +279,26 @@ public class MainActivity extends Activity {
 
         addSection(root, "最近一次观看决定");
         LinearLayout decisionCard = card();
-        decisionChip = tv("—", 11.5f, 0xFFB75A93);
-        decisionChip.setTypeface(Typeface.DEFAULT_BOLD);
+        decisionChip = tv("—", 11, 0xFFB75A93);
+        decisionChip.setTypeface(display);
         decisionChip.setPadding(dp(9), dp(3), dp(9), dp(3));
         decisionChip.setBackground(roundBg(0xFFF8EDF4, 9, 0));
         decisionCard.addView(decisionChip);
-        decisionText = tv("还没有观看记录", 16, TEXT);
-        decisionText.setTypeface(Typeface.DEFAULT_BOLD);
+        decisionText = tv("还没有观看记录", 14.5f, TEXT);
+        decisionText.setTypeface(display);
         decisionText.setLineSpacing(dp(3), 1f);
         decisionCard.addView(decisionText, lp(9, 0));
-        decisionRefl = tv("", 12.5f, 0xFF7E7590);
+        decisionRefl = tv("", 12, 0xFF7E7590);
         decisionRefl.setLineSpacing(dp(3), 1f);
         decisionRefl.setPadding(dp(11), dp(9), dp(11), dp(9));
         decisionRefl.setBackground(roundBg(0xFFFAF7FC, 12, 0xFFF1ECF6));
         decisionCard.addView(decisionRefl, lp(9, 0));
-        decisionErr = tv("", 11.5f, AMBER_TX);
+        decisionErr = tv("", 11, AMBER_TX);
         decisionCard.addView(decisionErr, lp(6, 0));
         root.addView(decisionCard, lp(6, 12));
         entrance.add(decisionCard);
 
-        updated = tv("更新于 --:--:--", 11, 0xFFB2A9C0);
+        updated = tv("更新于 --:--:--", 10.5f, 0xFFB2A9C0);
         updated.setGravity(Gravity.CENTER);
         root.addView(updated, lp(14, 0));
 
@@ -568,7 +572,7 @@ public class MainActivity extends Activity {
         lastVideosKey = key.toString();
         videoBox.removeAllViews();
         if (videos == null || videos.length() == 0) {
-            videoBox.addView(tv("今天还没有观看记录", 13, SUB), lp(2, 2));
+            videoBox.addView(tv("今天还没有观看记录", 12.5f, SUB), lp(2, 2));
             return;
         }
         int shown = Math.min(5, videos.length());
@@ -585,8 +589,8 @@ public class MainActivity extends Activity {
             LinearLayout row = new LinearLayout(this);
             row.setOrientation(LinearLayout.HORIZONTAL);
             row.setGravity(Gravity.CENTER_VERTICAL);
-            TextView badge = tv(v.optInt("decisions", 0) + " 次", 11.5f, 0xFFB75A93);
-            badge.setTypeface(Typeface.DEFAULT_BOLD);
+            TextView badge = tv(v.optInt("decisions", 0) + " 次", 11, 0xFFB75A93);
+            badge.setTypeface(display);
             badge.setPadding(dp(8), dp(3), dp(8), dp(3));
             badge.setBackground(roundBg(0xFFF8EDF4, 8, 0));
             row.addView(badge);
@@ -594,18 +598,18 @@ public class MainActivity extends Activity {
             mid.setOrientation(LinearLayout.VERTICAL);
             mid.setPadding(dp(10), 0, dp(8), 0);
             String title = v.optString("title", v.optString("id", "未知作品"));
-            TextView t1 = tv(title, 13.5f, TEXT);
+            TextView t1 = tv(title, 12.5f, TEXT);
             t1.setMaxLines(2);
             t1.setEllipsize(android.text.TextUtils.TruncateAt.END);
             mid.addView(t1);
             String author = v.optString("author", "");
             long total = v.optLong("totalTokens", 0);
             String tok = total >= 1000 ? String.format(Locale.US, "%.1fk", total / 1000.0) : String.valueOf(total);
-            mid.addView(tv((author.isEmpty() ? "" : "@" + author + " · ") + tok + " tok", 11, SUB), lp(3, 0));
+            mid.addView(tv((author.isEmpty() ? "" : "@" + author + " · ") + tok + " tok", 10.5f, SUB), lp(3, 0));
             row.addView(mid, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
             if (v.has("estimatedCost")) {
-                TextView cost = tv(String.format(Locale.US, "≈¥%.3f", v.optDouble("estimatedCost", 0)), 12.5f, 0xFF9A5B7F);
-                cost.setTypeface(Typeface.DEFAULT_BOLD);
+                TextView cost = tv(String.format(Locale.US, "约¥%.3f", v.optDouble("estimatedCost", 0)), 11.5f, 0xFF9A5B7F);
+                cost.setTypeface(display);
                 row.addView(cost);
             }
             row.setAlpha(0f);
@@ -625,7 +629,7 @@ public class MainActivity extends Activity {
         lastChatKey = key.toString();
         chatBox.removeAllViews();
         if (messages == null || messages.length() == 0) {
-            TextView empty = tv("暂时没有新对话", 13, SUB);
+            TextView empty = tv("暂时没有新对话", 12.5f, SUB);
             chatBox.addView(empty, lp(2, 2));
             return;
         }
@@ -644,10 +648,10 @@ public class MainActivity extends Activity {
             if (text.length() > 120) text = text.substring(0, 120) + "…";
             LinearLayout line = new LinearLayout(this);
             line.setOrientation(LinearLayout.HORIZONTAL);
-            TextView tvTime = tv(time, 11, 0xFFC3AFC6);
+            TextView tvTime = tv(time, 10.5f, 0xFFC3AFC6);
             tvTime.setLayoutParams(new LinearLayout.LayoutParams(dp(46), LinearLayout.LayoutParams.WRAP_CONTENT));
             line.addView(tvTime);
-            TextView body = tv((mine ? "小鱼：" : "主人：") + text, 13, mine ? NAVY : 0xFFC24F7E);
+            TextView body = tv((mine ? "小鱼：" : "主人：") + text, 12.5f, mine ? NAVY : 0xFFC24F7E);
             line.addView(body, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
             if (!first) line.setPadding(0, dp(6), 0, 0);
             first = false;
