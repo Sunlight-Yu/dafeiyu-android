@@ -58,8 +58,8 @@ public class MainActivity extends Activity {
     private String lastVideosKey = null, lastDecisionChip = "", lastDecisionText = "", lastDecisionRefl = "";
     private LinearLayout topicBox;
     private String lastTopicsKey = null;
-    private ScrollView scrollState, scrollVideo, scrollMoney;
-    private TextView tabState, tabVideo, tabMoney;
+    private ScrollView scrollState, scrollVideo, scrollChat, scrollMoney;
+    private TextView tabState, tabVideo, tabChat, tabMoney;
     private int currentTab = 0;
     private Button wake, sleep;
     private String token = "";
@@ -180,11 +180,13 @@ public class MainActivity extends Activity {
         currentTab = index;
         scrollState.setVisibility(index == 0 ? View.VISIBLE : View.GONE);
         scrollVideo.setVisibility(index == 1 ? View.VISIBLE : View.GONE);
-        scrollMoney.setVisibility(index == 2 ? View.VISIBLE : View.GONE);
+        scrollChat.setVisibility(index == 2 ? View.VISIBLE : View.GONE);
+        scrollMoney.setVisibility(index == 3 ? View.VISIBLE : View.GONE);
         styleTab(tabState, index == 0);
         styleTab(tabVideo, index == 1);
-        styleTab(tabMoney, index == 2);
-        ScrollView target = index == 0 ? scrollState : index == 1 ? scrollVideo : scrollMoney;
+        styleTab(tabChat, index == 2);
+        styleTab(tabMoney, index == 3);
+        ScrollView target = index == 0 ? scrollState : index == 1 ? scrollVideo : index == 2 ? scrollChat : scrollMoney;
         target.setAlpha(0f);
         target.setTranslationY(dp(10));
         target.animate().alpha(1f).translationY(0f).setDuration(240).setInterpolator(new DecelerateInterpolator()).start();
@@ -309,24 +311,8 @@ public class MainActivity extends Activity {
         statePage.addView(topicCard, lp(0, 12));
         entrance.add(topicCard);
 
-        addSection(statePage, "最近对话");
-        LinearLayout chatCard = card();
-        chatBox = new LinearLayout(this);
-        chatBox.setOrientation(LinearLayout.VERTICAL);
-        chatCard.addView(chatBox);
-        statePage.addView(chatCard, lp(6, 12));
-        entrance.add(chatCard);
-
         // 视频页
         LinearLayout videoPage = newPage();
-        addSection(videoPage, "每条视频消耗（今天）");
-        LinearLayout videoCard = card();
-        videoBox = new LinearLayout(this);
-        videoBox.setOrientation(LinearLayout.VERTICAL);
-        videoCard.addView(videoBox);
-        videoPage.addView(videoCard, lp(6, 12));
-        entrance.add(videoCard);
-
         addSection(videoPage, "最近一次观看决定");
         LinearLayout decisionCard = card();
         decisionChip = tv("—", 11, 0xFFB75A93);
@@ -347,6 +333,24 @@ public class MainActivity extends Activity {
         decisionCard.addView(decisionErr, lp(6, 0));
         videoPage.addView(decisionCard, lp(6, 12));
         entrance.add(decisionCard);
+
+        addSection(videoPage, "每条视频消耗（今天）");
+        LinearLayout videoCard = card();
+        videoBox = new LinearLayout(this);
+        videoBox.setOrientation(LinearLayout.VERTICAL);
+        videoCard.addView(videoBox);
+        videoPage.addView(videoCard, lp(6, 12));
+        entrance.add(videoCard);
+
+        // 对话页
+        LinearLayout chatPage = newPage();
+        addSection(chatPage, "最近对话");
+        LinearLayout chatCard = card();
+        chatBox = new LinearLayout(this);
+        chatBox.setOrientation(LinearLayout.VERTICAL);
+        chatCard.addView(chatBox);
+        chatPage.addView(chatCard, lp(6, 12));
+        entrance.add(chatCard);
 
         // 余额页
         LinearLayout moneyPage = newPage();
@@ -369,13 +373,18 @@ public class MainActivity extends Activity {
         scrollVideo = new ScrollView(this);
         scrollVideo.setFillViewport(true);
         scrollVideo.addView(videoPage);
+        scrollChat = new ScrollView(this);
+        scrollChat.setFillViewport(true);
+        scrollChat.addView(chatPage);
         scrollMoney = new ScrollView(this);
         scrollMoney.setFillViewport(true);
         scrollMoney.addView(moneyPage);
         host.addView(scrollState, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
         host.addView(scrollVideo, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+        host.addView(scrollChat, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
         host.addView(scrollMoney, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
         scrollVideo.setVisibility(View.GONE);
+        scrollChat.setVisibility(View.GONE);
         scrollMoney.setVisibility(View.GONE);
 
         updated = tv("更新于 --:--:--", 10.5f, 0xFFB2A9C0);
@@ -392,13 +401,16 @@ public class MainActivity extends Activity {
         nav.setPadding(dp(12), dp(6), dp(12), dp(8));
         tabState = makeTab("状态", 0);
         tabVideo = makeTab("视频", 1);
-        tabMoney = makeTab("余额", 2);
+        tabChat = makeTab("对话", 2);
+        tabMoney = makeTab("余额", 3);
         nav.addView(tabState, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
         nav.addView(tabVideo, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
+        nav.addView(tabChat, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
         nav.addView(tabMoney, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
         outer.addView(nav);
         styleTab(tabState, true);
         styleTab(tabVideo, false);
+        styleTab(tabChat, false);
         styleTab(tabMoney, false);
 
         setContentView(outer);
