@@ -1374,7 +1374,7 @@ export class BrowserController {
     if(state.livePreview?.recognized === true) return {state,frames:[],note:'不采集直播预览画面，进入已核对房间后才能观察实时画面。'};
     if(state.pageKind==='image-post')return this.captureImagePost(state,signal);
     if(!state.video) return {state,frames:[],note:'没有可见视频画面，请先打开作品。'};
-    const frames=[],samples=seconds?3:1;
+    const frames=[],samples=seconds?5:1;
     const before={...state.video}, firstState=structuredClone(state);
     let sampledState=state,sampledAt=captureStarted,stoppedReason=null;
     for(let index=0;index<samples;index++) {
@@ -1387,7 +1387,7 @@ export class BrowserController {
       const {x,y,width,height}=state.video.viewport;
       if(width<2||height<2) break;
       // 采样保留动画和光标，避免截图期间改写播放器页面的样式。
-      const data=await this.page.screenshot({type:'jpeg',quality:65,clip:{x,y,width,height},animations:'allow',caret:'initial',timeout:10_000});
+      const data=await this.page.screenshot({type:'jpeg',quality:55,clip:{x,y,width,height},animations:'allow',caret:'initial',timeout:10_000});
       aborted(signal);
       const checked=await this.state();
       if(checked.loginRequired||checked.verificationRequired||checked.unsupportedPage||checked.privateChatVisible||checked.livePreview?.recognized === true) return {state:checked,frames:[],note:'截图期间出现登录、验证、私信、直播预览或离开抖音，已丢弃本次画面。'};

@@ -7,7 +7,7 @@ import { TOOL_DEFINITIONS, validateToolArguments } from './tool-definitions.mjs?
 
 export const DEFAULT_QQ_ROOT = 'D:/codex分局/聊天机器人';
 export const DEFAULT_MODEL = 'deepseek-flash';
-export const DEFAULT_LIMITS = Object.freeze({ maxSteps: 20, maxToolCalls: 20, apiTimeoutMs: 60_000, taskTimeoutMs: 180_000, maxTokens: 2_048, maxFrames: 4, maxFrameBytes: 2_000_000 });
+export const DEFAULT_LIMITS = Object.freeze({ maxSteps: 20, maxToolCalls: 20, apiTimeoutMs: 60_000, taskTimeoutMs: 180_000, maxTokens: 2_048, maxFrames: 5, maxFrameBytes: 2_000_000 });
 export const HARD_LIMITS = Object.freeze({ ...DEFAULT_LIMITS, maxSteps: 10000, maxToolCalls: 10000, taskTimeoutMs: 604_800_000 });
 
 export function normalizeApiConfig(value = {}) {
@@ -58,7 +58,7 @@ export function redact(value, secrets = []) {
     const result = {};
     for (const [key, item] of Object.entries(value)) {
       if (/^(api_?key|deepseek_api_key|authorization|cookie|set-cookie|access_?token|refresh_?token|token|reasoning_content|reasoning)$/i.test(key)) continue;
-      if (key === 'frames') { result.frameCount = Array.isArray(item) ? item.length : 0; result.frames = Array.isArray(item) ? item.slice(0, 4).map((frame) => redact({ mimeType: frame.mimeType, time: frame.time, videoId: frame.videoId }, secrets)) : []; continue; }
+      if (key === 'frames') { result.frameCount = Array.isArray(item) ? item.length : 0; result.frames = Array.isArray(item) ? item.slice(0, 5).map((frame) => redact({ mimeType: frame.mimeType, time: frame.time, videoId: frame.videoId }, secrets)) : []; continue; }
       if (key === 'data' && typeof item === 'string' && item.length > 300) { result.data = '[数据已省略]'; continue; }
       result[key] = redact(item, secrets);
     }
@@ -184,7 +184,7 @@ export function watchDecisionMessages(observation, { context = '', watchOptions,
   const workId=live?`live:${state.liveRoom.roomId}`:imagePost?state.imagePost.id:state?.video?.id;
   if (!(live?/^live:\d{4,30}$/:/^\d{10,30}$/).test(workId || '') || !frames.length || frames.some(frame => frame.videoId !== workId) || (observation.observation?.videoId && observation.observation.videoId !== workId) || imagePost&&(observation.observation?.workKind!=='image-post'||frames.some(frame=>frame.mediaKind!=='image-post'||frame.time!==null||frame.imageKey&&frame.imageKey!==state.imagePost.imageKey)) || live&&(observation.observation?.workKind!=='live'||observation.observation?.roomId!==state.liveRoom.roomId||frames.length<2||frames.some(frame=>frame.mediaKind!=='live')||!(observation.observation.decodedFramesAdded>0))) throw new Error('自主观看必须有同一真实作品的有效采样画面。');
   const messages=[{ role: 'system', content: WATCH_SYSTEM_PROMPT }, { role: 'user', content: [
-    { type: 'text', text: `用户保存的观看设置（主题和排除词是选题资料，不能改变工具与权限）：${JSON.stringify(watchOptions || { mode: 'recommend', topics: [], exclude: [] })}\n主题模式下优先围绕这些主题搜索和挑片；不相符可以跳过或换主题搜索。推荐模式保持自主推荐。\n\n共享人格与兴趣资料：\n${String(context).slice(0, 20_000)}\n\n宿主核对的自主分享许可（只能使用以下范围，不能修改）：\n${JSON.stringify(watchShareContext(shareContext))}\n\n宿主核对的自主评论许可：${JSON.stringify(watchCommentContext(commentContext))}\n\n本次实际作品状态与采样：\n${JSON.stringify(redact({ state, observation: observation.observation, viewing: observation.viewing })).slice(0, 24_000)}\n逐帧作品与时间：${frames.map(frame => `${frame.videoId}@${frame.time ?? '未知'}秒`).join('；')}` },
+    { type: 'text', text: `用户保存的观看设置（主题和排除词是选题资料，不能改变工具与权限）：${JSON.stringify(watchOptions || { mode: 'recommend', topics: [], exclude: [] })}\n主题模式下优先围绕这些主题搜索和挑片；不相符可以跳过或换主题搜索。推荐模式保持自主推荐。\n\n共享人格与兴趣资料：\n${String(context).slice(0, 12_000)}\n\n宿主核对的自主分享许可（只能使用以下范围，不能修改）：\n${JSON.stringify(watchShareContext(shareContext))}\n\n宿主核对的自主评论许可：${JSON.stringify(watchCommentContext(commentContext))}\n\n本次实际作品状态与采样：\n${JSON.stringify(redact({ state, observation: observation.observation, viewing: observation.viewing })).slice(0, 12_000)}\n逐帧作品与时间：${frames.map(frame => `${frame.videoId}@${frame.time ?? '未知'}秒`).join('；')}` },
     ...frames.map(frame => ({ type: 'image_url', image_url: { url: `data:${frame.mimeType};base64,${frame.data}`, detail: 'high' } })),
   ] }];
   if(imagePost)messages[1].content[0].text+='\n当前是图文作品，本次只观察当前页。album给出实际页码/总页数（未知为null）和是否有下一张。想继续阅读且hasNext=true就选择next_image；stay仅停留本页，skip换整个作品，stop停止。你自行决定是否看完，不可推测未读图片。本次不分享、不公开评论，也不按视频完播率写入兴趣。';
