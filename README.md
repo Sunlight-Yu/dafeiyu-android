@@ -102,7 +102,7 @@ node -e "fetch('http://127.0.0.1:3218/api/bootstrap').then(r=>r.json()).then(j=>
 - **不要提交**：`run-server.sh`（含 API Key）、`state/`（聊天/登录痕迹）、`*.log`、`*.jks`、登录二维码截图、个人头像原图到本仓库。
 - 登录态保存在 Chrome 专用 profile（默认 `~/.dsh/douyin-browser/cli-profile`）；丢了需要重新扫码。
 - 服务默认只监听 `127.0.0.1`；不要直接暴露到公网。
-- 本仓库同步时会把称呼脱敏（如「阳光的大肥鱼」→「大肥鱼」）。
+- 本仓库同步时会把称呼脱敏（如把带个人信息的昵称改成通用称呼）。
 
 ---
 
