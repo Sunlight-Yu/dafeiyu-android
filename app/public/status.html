@@ -157,11 +157,13 @@ async function refresh() {
     setPill($('presence'), pstatus === 'online' ? 'on' : pstatus === 'replying' ? 'on' : 'warn',
       pres.label || (pstatus === 'online' ? '在线' : pstatus));
     $('presence').title = pres.reason || '';
+    const chatReplying = pstatus === 'replying' || (C.contacts || []).some(c => c && c.pending && ['model', 'sending', 'outbound-wait', 'recovering', 'observing'].includes(c.pending.phase));
+    if (chatReplying) setPill($('presence'), 'on', '在线 · 正在回复');
     if (!W.running && !C.running && I.policy && I.policy.enabled === false) setPill($('presence'), 'warn', '已关闭');
 
     // 开关状态：开着→一键关闭；正在启动→按钮显示“正在启动…”；关着→一键启动
     const closedBySwitch = !W.running && !C.running && I.policy && I.policy.enabled === false;
-    const starting = !closedBySwitch && !W.running && !C.running && (C.starting === true || pstatus === 'preparing' || (pstatus === 'attention' && /准备|启动|核对/.test((pres.label || '') + (pres.reason || ''))));
+    const starting = !closedBySwitch && !W.running && !C.running && !chatReplying && (C.starting === true || pstatus === 'preparing' || (pstatus === 'attention' && /准备|启动|核对/.test((pres.label || '') + (pres.reason || ''))));
     if (!togglePending) {
       const active = Boolean(W.running) || Boolean(C.running);
       const wbtn = $('wake'), sbtn = $('sleep');
@@ -189,7 +191,10 @@ async function refresh() {
     } else if (starting) {
       doing = '⏳ 正在启动…';
       doingSub = pres.reason || pres.label || '正在准备回复通道';
-    } else if (chatOnline || pstatus === 'replying') {
+    } else if (chatReplying) {
+      doing = '💬 正在回复…';
+      doingSub = '在线 · 正在回复';
+    } else if (chatOnline) {
       doing = '💬 在线聊天 · 等主人发消息';
       doingSub = (pres.reply && pres.reply.label) || '';
     } else if (C.running) {
