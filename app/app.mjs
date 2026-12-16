@@ -942,8 +942,8 @@ export async function startApiServer({ port = Number(process.env.DOUYIN_API_PORT
         const saved = await loadChat();
         const day = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Shanghai' }).format(new Date(now));
         if (saved.day !== day) { saved.day = day; saved.count = 0; saved.nextDueAt = 0; }
-        if (saved.count >= 3) return;
-        if (!saved.nextDueAt) { saved.nextDueAt = now + (20 + Math.floor(Math.random() * 30)) * 60000; await saveChat(saved); return; }
+        if (saved.count >= 6) return;
+        if (!saved.nextDueAt) { saved.nextDueAt = now + Math.floor(Math.random() * 41) * 60000; await saveChat(saved); return; }
         if (now < saved.nextDueAt) return;
         if (now - lastConversationAt() < 10 * 60000) { saved.nextDueAt = now + 10 * 60000; await saveChat(saved); return; }
         const allow = chat?.policy?.allowlist || [];
@@ -967,11 +967,11 @@ export async function startApiServer({ port = Number(process.env.DOUYIN_API_PORT
         const result = await server.noteSender?.(recipient.id, text);
         if (result?.sent) {
           saved.lastText = text; saved.lastSentAt = now; saved.count += 1;
-          saved.nextDueAt = now + (45 + Math.floor(Math.random() * 75)) * 60000;
+          saved.nextDueAt = now + Math.floor(Math.random() * 41) * 60000;
           await saveChat(saved);
           console.log('大肥鱼主动聊天已发送：' + text.slice(0, 60));
         } else if (result) {
-          saved.nextDueAt = now + 15 * 60000; await saveChat(saved);
+          saved.nextDueAt = now + (5 + Math.floor(Math.random() * 11)) * 60000; await saveChat(saved);
           console.log('大肥鱼主动聊天未发出：' + String(result.reason || '').slice(0, 80));
         }
       } catch {}
