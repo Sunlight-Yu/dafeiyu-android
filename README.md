@@ -1,5 +1,7 @@
 # 大肥鱼抖音助手 · Android 手机原生部署方案
 
+> **仓库：** <https://github.com/467616aks/dafeiyu-android>　｜　**作者：** Sunlight（@467616aks）
+
 > 在 **Android 手机** 上（proot Ubuntu）原生运行「大肥鱼」抖音助手 `dsh-douyin-agent`：
 > 无头 Chrome 扫码登录 → 自主刷视频 → 观看日报 → 私信自动回复 → 自主分享视频 + 一句感想 → 主动私信感想。
 > 不需要电脑、不需要 Windows、不需要 Edge。
