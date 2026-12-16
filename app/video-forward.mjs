@@ -436,7 +436,13 @@ export class VideoForwarder {
         stop(signal);
         const after = await this.chatBrowser.readConversation(recipientId, { allowed: true, signal, refresh: attempt === 0, backgroundOnly: Boolean(authorize) });
         if (after.blocked || after.conversation?.id !== recipientId) break;
-        for (const message of after.messages) if (!beforeIds.has(message.id) && message.arrivalClassification === 'new-tail') newCardIds.add(message.id);
+        const recentIds = new Set(after.messages.slice(-3).map(message => message.id));
+        for (const message of after.messages) {
+          if (beforeIds.has(message.id)) continue;
+          if (message.arrivalClassification === 'new-tail') { newCardIds.add(message.id); continue; }
+          // 有些会话窗口拿不到 new-tail（最新端未核实），刚发出的分享卡片会是 ambiguous-new；只放宽“最近 3 条内、我方发出、已确认不失败不 pending 的分享卡片”，后面仍会按作品 ID 精确匹配。
+          if (message.arrivalClassification === 'ambiguous-new' && recentIds.has(message.id) && message.sender === 'outgoing' && message.media?.type === 'shared-work' && !message.failed && !message.pending) newCardIds.add(message.id);
+        }
         const candidates = after.messages.filter(message => newCardIds.has(message.id) && message.sender === 'outgoing' && message.media?.type === 'shared-work' && !message.failed && !message.pending);
         const matches = [];
         for (const candidate of candidates) {

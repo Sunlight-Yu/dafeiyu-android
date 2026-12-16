@@ -106,7 +106,23 @@ export function createApiServer({ controller, config, personaMemory, watchServic
   const billingService = new BillingService({ apiKey: config.apiKey, stateDir, watchService, usageLedger });
   agent.usageLedger = usageLedger;
   for (const service of [chatService, sparkService]) if (service?.agent) { service.agent.usageLedger = usageLedger; service.agent.source = 'api'; }
-  watchSchedule ??= new ScheduledWatch({ stateDir, source: 'api', getVideoLimits: async () => videoLimits, getWatchState: async () => watchService?.state(), recoverRound: async () => watchService?.recoverExitedRun?.(), stopWatch: async () => watchService?.stop({explicit:true}), startRound: async ({signal}) => { signal.throwIfAborted(); return watchService.start({startSession:true},{explicit:true}); } });
+  watchSchedule ??= new ScheduledWatch({
+    stateDir, source: 'api',
+    getVideoLimits: async () => videoLimits,
+    getWatchState: async () => watchService?.state(),
+    recoverRound: async () => watchService?.recoverExitedRun?.(),
+    stopWatch: async () => watchService?.stop({explicit:true}),
+    startRound: async ({signal}) => { signal.throwIfAborted(); return watchService.start({startSession:true},{explicit:true}); },
+    // 所有服务就绪后才开始刷：好友互动开着时，必须等私信通道在线（浏览器已起、聊天页已准备）才允许自动观看启动。
+    getReadiness: async () => {
+      try {
+        const friendState = friendInteractions?.state?.();
+        if (friendState?.enabled !== true) return true;
+        const presence = interactionStatus({ friend: friendState, chat: chatService?.state(), share: shareService?.state(), comments: commentService?.state(), watch: watchService?.state(), modelReady: Boolean(config.apiKey) })?.presence;
+        return ['online', 'replying', 'seeing'].includes(presence?.status);
+      } catch { return false; }
+    },
+  });
   friendInteractions ??= new FriendInteractions({ stateDir, getChat:()=>chatService, getShare:()=>shareService, getSpark:()=>sparkService, modelReady:()=>Boolean(config.apiKey) });
   const interactionSnapshot = () => { const friend=friendInteractions.state(); return interactionStatus({friend,chat:chatService?.state(),share:shareService?.state(),comments:commentService?.state(),watch:watchService?.state(),modelReady:Boolean(config.apiKey)}); };
   const noteSentAt = new Map();
