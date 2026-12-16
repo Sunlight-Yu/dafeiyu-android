@@ -151,11 +151,6 @@ async function refresh() {
     ]);
     lastChatState = C;
 
-    // 只显示一个按钮：开着→一键关闭；关着→一键启动
-    { const active = Boolean(W.running) || Boolean(C.running); const wbtn = $('wake'), sbtn = $('sleep');
-      const showBtn = (el, show) => { if (!el) return; if (show) { if (el.style.display !== 'block') { el.style.display = 'block'; el.classList.remove('btn-in'); void el.offsetWidth; el.classList.add('btn-in'); } } else if (el.style.display !== 'none') el.style.display = 'none'; };
-      showBtn(wbtn, !active); showBtn(sbtn, active);
-    }
     // 在线状态
     const pres = I.presence || {};
     const pstatus = pres.status || 'attention';
@@ -163,6 +158,25 @@ async function refresh() {
       pres.label || (pstatus === 'online' ? '在线' : pstatus));
     $('presence').title = pres.reason || '';
     if (!W.running && !C.running && I.policy && I.policy.enabled === false) setPill($('presence'), 'warn', '已关闭');
+
+    // 开关状态：开着→一键关闭；正在启动→按钮显示“正在启动…”；关着→一键启动
+    const closedBySwitch = !W.running && !C.running && I.policy && I.policy.enabled === false;
+    const starting = !closedBySwitch && !W.running && !C.running && (C.starting === true || pstatus === 'preparing' || (pstatus === 'attention' && /准备|启动|核对/.test((pres.label || '') + (pres.reason || ''))));
+    if (!togglePending) {
+      const active = Boolean(W.running) || Boolean(C.running);
+      const wbtn = $('wake'), sbtn = $('sleep');
+      const showBtn = (el, show) => { if (!el) return; if (show) { if (el.style.display !== 'block') { el.style.display = 'block'; el.classList.remove('btn-in'); void el.offsetWidth; el.classList.add('btn-in'); } } else if (el.style.display !== 'none') el.style.display = 'none'; };
+      if (active) {
+        showBtn(wbtn, false); showBtn(sbtn, true);
+        if (sbtn) { sbtn.disabled = false; sbtn.classList.remove('busy'); setText(sbtn, '⏹ 一键关闭'); }
+      } else if (starting) {
+        showBtn(wbtn, true); showBtn(sbtn, false);
+        if (wbtn) { wbtn.disabled = true; wbtn.classList.add('busy'); setText(wbtn, '正在启动…'); }
+      } else {
+        showBtn(wbtn, true); showBtn(sbtn, false);
+        if (wbtn) { wbtn.disabled = false; wbtn.classList.remove('busy'); setText(wbtn, '🌞 一键启动'); }
+      }
+    }
 
     // 在干嘛
     const watching = !!W.running;
@@ -172,6 +186,9 @@ async function refresh() {
       doing = '📺 正在刷视频 · ' + (W.phase || '');
       const d = W.lastDecision || {};
       doingSub = (d.action ? '刚判断：' + d.action + ' — ' : '') + (d.reason || '');
+    } else if (starting) {
+      doing = '⏳ 正在启动…';
+      doingSub = pres.reason || pres.label || '正在准备回复通道';
     } else if (chatOnline || pstatus === 'replying') {
       doing = '💬 在线聊天 · 等主人发消息';
       doingSub = (pres.reply && pres.reply.label) || '';
@@ -246,6 +263,7 @@ async function refresh() {
   }
 }
 let lastChatState = null;
+let togglePending = false;
 let lastRecent = null;
 async function refreshChat() {
   try { lastRecent = await api('/api/chat/recent'); } catch {}
@@ -293,12 +311,13 @@ async function apiPost(path, body) {
 const setText = (el, text) => { if (!el) return; if (el.textContent !== text) { el.textContent = text; el.classList.remove('bump'); void el.offsetWidth; el.classList.add('bump'); } };
 async function toggleButton(btn, path, idleLabel, busyLabel, failLabel) {
   if (!btn) return;
+  togglePending = true;
   btn.disabled = true; btn.classList.add('busy'); btn.textContent = busyLabel;
   let failed = '';
   try { const res = await apiPost(path, {}); if (res && res.ok === false) failed = String(res.error || '').slice(0, 24); }
   catch (err) { failed = String(err.message || err).slice(0, 24); }
+  togglePending = false;
   await refresh();            // 先刷新真实状态，界面跟着真实状态走
-  btn.classList.remove('busy'); btn.disabled = false; btn.textContent = idleLabel;
   if (failed) { btn.textContent = failLabel.replace('%s', failed); setTimeout(() => { btn.textContent = idleLabel; }, 2200); }
 }
 const sb = $('sleep');
