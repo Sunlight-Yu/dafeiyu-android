@@ -424,7 +424,7 @@ public class MainActivity extends Activity {
         live.setDaemon(true);
         live.start();
         Thread refresh = new Thread(new Runnable() { public void run() {
-            while (alive) { refreshNow(); sleepQuiet(4000); }
+            while (alive) { refreshNow(); sleepQuiet(2000); }
         } });
         refresh.setDaemon(true);
         refresh.start();
@@ -561,8 +561,13 @@ public class MainActivity extends Activity {
         else if ("deferred".equals(pstatus)) {
             d = "等会儿再回 · " + (preason == null || preason.isEmpty() ? "想安静一会儿" : preason);
             dsub = "";
-        } else if (watchBusy) {
-            d = "正在刷视频 · " + watch.optString("phase", "");
+        } else if (watchBusy && !chatReplying && !chatSeeing) {
+            String phaseText = "model".equals(wphase) ? "正在挑选下一条视频"
+                : "sharing".equals(wphase) ? "正在分享视频"
+                : "comment-model".equals(wphase) ? "正在想评论"
+                : "preparing".equals(wphase) ? "正在准备视频"
+                : "正在刷视频";
+            d = phaseText;
             JSONObject dec = watch.optJSONObject("lastDecision");
             if (dec != null) {
                 String action = dec.optString("action", "");

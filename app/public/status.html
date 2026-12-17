@@ -191,10 +191,13 @@ async function refresh() {
     } else if (pstatus === 'deferred') {
       doing = '等会儿再回 · ' + (pres.reason || '想安静一会儿');
       doingSub = '';
-    } else if (watching) {
-      doing = '📺 正在刷视频 · ' + (W.phase || '');
+    } else if (watching && !chatReplying && !chatSeeing) {
+      const phaseText = W.phase === 'model' ? '正在挑选下一条视频' : W.phase === 'sharing' ? '正在分享视频' : W.phase === 'comment-model' ? '正在想评论' : W.phase === 'preparing' ? '正在准备视频' : '正在刷视频';
+      doing = '📺 ' + phaseText;
       const d = W.lastDecision || {};
       doingSub = (d.action ? '刚判断：' + d.action + ' — ' : '') + (d.reason || '');
+      const cv = W.currentVideo || {};
+      if (cv.title) doingSub = (doingSub ? doingSub + ' · ' : '') + '正在看：' + String(cv.title).slice(0, 60);
     } else if (chatReplying) {
       doing = '💬 正在回复…';
       doingSub = '在线 · 正在回复';
