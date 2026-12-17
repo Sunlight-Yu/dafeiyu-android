@@ -758,8 +758,16 @@ public class MainActivity extends Activity {
         StringBuilder key = new StringBuilder();
         if (videos != null) for (int i = 0; i < Math.min(5, videos.length()); i++) {
             JSONObject v = videos.optJSONObject(i); if (v == null) continue;
-            key.append(v.optString("id", "")).append('|').append(v.optInt("decisions", 0)).append('|').append(v.optLong("totalTokens", 0)).append(';');
+            key.append(v.optString("id", "")).append('|').append(v.optInt("decisions", 0)).append('|').append(v.optLong("totalTokens", 0));
+            key.append('|').append(v.optInt("viewedSeconds", 0)).append('|').append(v.optBoolean("finished", false));
+            JSONArray sps = v.optJSONArray("watchSpans");
+            if (sps != null) for (int k = 0; k < Math.min(4, sps.length()); k++) {
+                JSONObject sp = sps.optJSONObject(k);
+                if (sp != null) key.append('|').append(sp.optString("label", ""));
+            }
+            key.append(';');
         }
+        if (watch != null) key.append("|watch:").append(watch.optBoolean("running", false)).append('|').append(watch.optString("phase", "")).append('|').append(watch.optJSONObject("currentVideo") != null ? watch.optJSONObject("currentVideo").optString("id", "") : "").append(';');
         if (tagMap != null) for (int i = 0; i < Math.min(5, videos == null ? 0 : videos.length()); i++) {
             JSONObject v = videos.optJSONObject(i); if (v == null) continue;
             JSONArray tg = tagMap.optJSONArray(v.optString("id", ""));
