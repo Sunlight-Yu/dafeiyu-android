@@ -189,8 +189,8 @@ async function refresh() {
       doing = '正在启动';
       doingSub = '正在准备所有服务';
     } else if (pstatus === 'deferred') {
-      doing = '等会儿再回 · ' + (pres.reason || '想安静一会儿');
-      doingSub = '';
+      doing = '看到了，但现在还不想回，等会儿回';
+      doingSub = pres.reason || '';
     } else if (watching && !chatReplying && !chatSeeing) {
       const phaseText = W.phase === 'model' ? '正在挑选下一条视频' : W.phase === 'sharing' ? '正在分享视频' : W.phase === 'comment-model' ? '正在想评论' : W.phase === 'preparing' ? '正在准备视频' : '正在刷视频';
       doing = '📺 ' + phaseText;

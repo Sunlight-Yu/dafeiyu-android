@@ -559,8 +559,8 @@ public class MainActivity extends Activity {
         boolean watchBusy = watchRunning && !"waiting".equals(wphase) && !"idle".equals(wphase);
         if (starting) { d = "正在启动"; dsub = "正在准备所有服务"; }
         else if ("deferred".equals(pstatus)) {
-            d = "等会儿再回 · " + (preason == null || preason.isEmpty() ? "想安静一会儿" : preason);
-            dsub = "";
+            d = "看到了，但现在还不想回，等会儿回";
+            dsub = (preason == null ? "" : preason);
         } else if (watchBusy && !chatReplying && !chatSeeing) {
             String phaseText = "model".equals(wphase) ? "正在挑选下一条视频"
                 : "sharing".equals(wphase) ? "正在分享视频"

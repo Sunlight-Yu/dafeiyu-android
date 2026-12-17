@@ -752,6 +752,17 @@ export async function startApiServer({ port = Number(process.env.DOUYIN_API_PORT
   if (!watchService) watchService = new AutonomousWatch({ controller, config, personaMemory, videoLimits, agent, stateDir: videoLimits.stateDir ?? resolveRuntimePaths().stateDir });
   watchService.shareService = shareService;
   watchService.commentService = commentService; watchService.ownsCommentService = false;
+  if (chatService) chatService.getActivity = () => {
+    try {
+      const state = watchService?.state?.() || {};
+      const phase = typeof state.phase === 'string' ? state.phase : 'idle';
+      const running = state.running === true;
+      const resting = running && phase === 'waiting';
+      const watching = running && ['preparing', 'observing', 'watching', 'model', 'sharing', 'comment-model'].includes(phase);
+      const remaining = Number.isFinite(state.remainingSeconds) ? Math.max(0, Math.round(state.remainingSeconds)) : null;
+      return { resting, watching, phase, remainingSeconds: remaining };
+    } catch { return undefined; }
+  };
   if (reportService) watchService.reportService = reportService;
   const dshVideoController = new BrowserController({ source: 'dsh' });
   const pauseVideoSources = async (source) => { const target = source === 'api' ? controller : dshVideoController; if (typeof target.pauseForLimits !== 'function') throw new Error('浏览器底座尚未提供 pauseForLimits，到点暂停未验收。'); return target.pauseForLimits(); };

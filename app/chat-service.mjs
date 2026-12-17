@@ -1043,7 +1043,8 @@ export class ChatService {
           });
           mark.pending = { ...mark.pending, phase: 'model', at: new Date().toISOString() }; this.persist();
           const outputCatalog = this.outputAssets?.catalog() ?? [];
-          const reply = await this.agent.reply({ messages: replyContext, mediaObservations, outputCatalog, conversation: { displayName: contact.name, isGroup: contact.isGroup }, memoryScopeToken: bindMemoryContact(contact), signal, allowLater: contact.isGroup !== true, mustReply: (mark.deferCount || 0) >= 2 }); signal.throwIfAborted();
+          let replyActivity; try { replyActivity = typeof this.getActivity === 'function' ? this.getActivity() : undefined; } catch { replyActivity = undefined; }
+          const reply = await this.agent.reply({ messages: replyContext, mediaObservations, outputCatalog, conversation: { displayName: contact.name, isGroup: contact.isGroup }, memoryScopeToken: bindMemoryContact(contact), signal, allowLater: contact.isGroup !== true, mustReply: (mark.deferCount || 0) >= 2, activity: replyActivity }); signal.throwIfAborted();
           if(this.groupVideos&&contact.isGroup===true)for(const item of mediaMessages){const observed=mediaObservations.find(value=>value.messageId===item.id);if(observed)try{this.groupVideos.adoptReplyObservation(contact,item,observed,reply.text);}catch{this.log('group_video.note_unavailable',{recipientId:contact.id,code:'GROUP_VIDEO_JOURNAL_UNAVAILABLE'});}}
           if (reply.later) {
             const thought = String(reply.later.thought || '').trim().slice(0, 30) || '等会儿再回';
