@@ -64,6 +64,8 @@ public class MainActivity extends Activity {
     private Button wake, sleep;
     private String token = "";
     private volatile String digest = "";
+    private volatile boolean wakeStarting = false;
+    private volatile boolean wakeRequestDone = false;
     private volatile boolean alive = true;
     private volatile Snap snap;
     private volatile String lastError = "";
@@ -444,11 +446,16 @@ public class MainActivity extends Activity {
     }
 
     private void toggle(final String path, final String busyLabel) {
+        final boolean isWake = "/api/wake".equals(path);
+        if (isWake) { wakeStarting = true; wakeRequestDone = false; }
+        else if ("/api/sleep".equals(path)) { wakeStarting = false; wakeRequestDone = false; }
         wake.setEnabled(false);
         sleep.setEnabled(false);
-        if ("/api/wake".equals(path)) wake.setText(busyLabel); else sleep.setText(busyLabel);
+        if (isWake) wake.setText(busyLabel); else sleep.setText(busyLabel);
+        if (isWake && snap != null) render();
         new Thread(new Runnable() { public void run() {
-            try { api(path, "POST", "{}", 30000); } catch (Exception e) { lastError = String.valueOf(e.getMessage()); }
+            try { api(path, "POST", "{}", 30000); if (isWake) wakeRequestDone = true; }
+            catch (Exception e) { lastError = String.valueOf(e.getMessage()); if (isWake) { wakeStarting = false; wakeRequestDone = false; } }
             refreshNow();
         } }).start();
     }
@@ -515,6 +522,7 @@ public class MainActivity extends Activity {
         boolean chatRunning = chat.optBoolean("running", false);
         boolean chatStarting = chat.optBoolean("starting", false);
         boolean watchRunning = watch.optBoolean("running", false);
+        if (wakeStarting && wakeRequestDone && chatRunning && watchRunning && pres != null && pres.optBoolean("online", false)) { wakeStarting = false; wakeRequestDone = false; }
         JSONObject policy = inter.optJSONObject("policy");
         boolean policyEnabled = policy == null || policy.optBoolean("enabled", true);
 
@@ -535,11 +543,12 @@ public class MainActivity extends Activity {
         boolean chatSeeing = !chatReplying && ("seeing".equals(pstatus) || phaseSeeing || awaiting);
         boolean chatOnline = chatRunning && "online".equals(pstatus);
         boolean closedBySwitch = !watchRunning && !chatRunning && !policyEnabled;
-        boolean starting = !closedBySwitch && !watchRunning && !chatRunning && !chatReplying && !chatSeeing
-            && (chatStarting || "preparing".equals(pstatus));
+        boolean starting = wakeStarting || (!closedBySwitch && !watchRunning && !chatRunning && !chatReplying && !chatSeeing
+            && (chatStarting || "preparing".equals(pstatus)));
 
         // 状态牌
-        if (closedBySwitch) setPill("已关闭", AMBER_BG, AMBER_TX);
+        if (starting) setPill("正在启动", AMBER_BG, AMBER_TX);
+        else if (closedBySwitch) setPill("已关闭", AMBER_BG, AMBER_TX);
         else if ("online".equals(pstatus) || "replying".equals(pstatus) || "seeing".equals(pstatus) || "deferred".equals(pstatus)) setPill(plabel, GREEN_BG, GREEN_TX);
         else if ("offline".equals(pstatus)) setPill(plabel, GREY_BG, GREY_TX);
         else setPill(plabel, AMBER_BG, AMBER_TX);
@@ -548,7 +557,8 @@ public class MainActivity extends Activity {
         String d, dsub = "";
         String wphase = watch.optString("phase", "");
         boolean watchBusy = watchRunning && !"waiting".equals(wphase) && !"idle".equals(wphase);
-        if ("deferred".equals(pstatus)) {
+        if (starting) { d = "正在启动"; dsub = "正在准备所有服务"; }
+        else if ("deferred".equals(pstatus)) {
             d = "等会儿再回 · " + (preason == null || preason.isEmpty() ? "想安静一会儿" : preason);
             dsub = "";
         } else if (watchBusy) {
@@ -574,12 +584,12 @@ public class MainActivity extends Activity {
 
         // 按钮
         boolean active = watchRunning || chatRunning;
-        if (active) {
-            wake.setVisibility(View.GONE); sleep.setVisibility(View.VISIBLE);
-            sleep.setEnabled(true); sleep.setText("一键关闭");
-        } else if (starting) {
+        if (starting) {
             wake.setVisibility(View.VISIBLE); sleep.setVisibility(View.GONE);
             wake.setEnabled(false); wake.setText("正在启动…");
+        } else if (active) {
+            wake.setVisibility(View.GONE); sleep.setVisibility(View.VISIBLE);
+            sleep.setEnabled(true); sleep.setText("一键关闭");
         } else {
             wake.setVisibility(View.VISIBLE); sleep.setVisibility(View.GONE);
             wake.setEnabled(true); wake.setText("一键启动");
