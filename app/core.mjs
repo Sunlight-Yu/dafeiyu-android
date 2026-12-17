@@ -264,7 +264,13 @@ async function endpoint(signal) {
     const stateFile = path.join(CONTROL, 'browser.json');
     let state;
     try { state = JSON.parse(readFileSync(stateFile, 'utf8')); } catch { /* 首次运行没有状态。 */ }
-    const plan = await dedicatedHostPlan(state, { profile: PROFILE, port: PORT, endpointReady: await version() });
+    const readyNow = await version();
+    let plan = await dedicatedHostPlan(state, { profile: PROFILE, port: PORT, endpointReady: readyNow });
+    // 旧进程被强杀/重启后，browser.json 可能指向一个 kill(0)=EPERM 但 ps 查不到的 PID；
+    // 这种“启动时间无法核实”且 9227 端口也没响应的记录视为陈旧，清掉后允许重新启动宿主。
+    if (plan === 'unverified' && !readyNow) {
+      try { renameSync(stateFile, stateFile + '.stale-' + Date.now()); plan = 'launch'; state = null; } catch {}
+    }
     if (plan === 'unverified') throw Object.assign(new Error('专用浏览器宿主启动时间暂时无法核实，请稍后重试或运行一键自检；未重复打开窗口。'), { code: 'BROWSER_HOST_IDENTITY_UNVERIFIED' });
     if (plan === 'foreign') throw new Error('9227 端口不属于本工具的专用浏览器，请先释放端口。');
     if (plan === 'connect') return `http://127.0.0.1:${PORT}`;
@@ -628,7 +634,11 @@ export class BrowserController {
     if (this.browser?.isConnected()) return this.browser;
     let owner;
     try { owner = JSON.parse(readFileSync(path.join(this.controlDirectory, 'browser.json'), 'utf8')); } catch { return null; }
-    if (!sameBrowserProfile(owner.profile, PROFILE) || owner.port !== PORT || !owner.ready || !alive(owner.pid) || !await version()) return null;
+    if (!sameBrowserProfile(owner.profile, PROFILE) || owner.port !== PORT || !owner.ready || !alive(owner.pid) || !await version()) {
+      // 记录指向已经不存在的宿主（kill 可能因命名空间返回 EPERM）时，清掉避免后续一直“无法核实”。
+      if (owner && !(await version())) { try { renameSync(path.join(this.controlDirectory, 'browser.json'), path.join(this.controlDirectory, 'browser.json.stale-' + Date.now())); } catch {} }
+      return null;
+    }
     // 保存静默设置只重新连接已经存在的专用浏览器，不启动窗口或新建标签。
     this.browser = await connectDedicatedBrowser(`http://127.0.0.1:${PORT}`, { signal });
     this.page = null;
