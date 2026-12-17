@@ -14,8 +14,8 @@ import { UsageLedger } from './usage-ledger.mjs';
 import { BEHAVIOR_THRESHOLDS } from './persona-memory.mjs';
 
 export const WATCH_LIMITS = Object.freeze({ sampleSeconds: 3 });
-// 刷视频节奏：两条之间随机休息 120~600 秒；每次启动（一轮）最多刷 64 条（按模型请求/额度计数）。
-export const WATCH_PACING = Object.freeze({ minSeconds: 120, maxSeconds: 600, maxPerRun: 64 });
+// 刷视频节奏：两条之间随机休息 60~120 秒；每次启动（一轮）最多刷 64 条（按模型请求/额度计数）。
+export const WATCH_PACING = Object.freeze({ minSeconds: 60, maxSeconds: 120, maxPerRun: 64 });
 
 // 记录每次观看决策的标签，供状态看板/原生 App 统计“今日关键词 / 最爱看的标签”。
 function recordDecisionTopics(stateDir, nowMs, patch, merged) {
