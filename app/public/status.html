@@ -109,11 +109,6 @@
   </div>
 
   <div class="card">
-    <h2>观看历史（今天）</h2>
-    <ul id="watchHistory"><li class="ev">载入中…</li></ul>
-  </div>
-
-  <div class="card">
     <h2>最近一次观看决定 <span id="decisionStatus" class="badge" hidden></span></h2>
     <div id="decision" class="big">-</div>
     <div id="decisionSub" class="sub"></div>
@@ -148,10 +143,9 @@ function setPill(el, cls, text) { el.className = 'pill ' + cls; el.textContent =
 async function refresh() {
   try {
     if (!token) await boot();
-    const [W, C, I, V, U, S, B, H] = await Promise.all([
+    const [W, C, I, V, U, S, B] = await Promise.all([
       api('/api/watch/state'), api('/api/chat/state'), api('/api/interactions/state'),
-      api('/api/video/status'), api('/api/usage'), api('/api/state?since=0'), api('/api/billing'),
-      api('/api/watch/history').catch(() => ({ videos: [] }))
+      api('/api/video/status'), api('/api/usage'), api('/api/state?since=0'), api('/api/billing')
     ]);
     lastChatState = C;
 
@@ -261,7 +255,9 @@ async function refresh() {
           const title = String(v.title || v.id || '未知作品').slice(0, 24);
           const tok = v.totalTokens ? (v.totalTokens >= 1000 ? Math.round(v.totalTokens / 100) / 10 + 'k' : String(v.totalTokens)) : '0';
           const cost = v.estimatedCost != null ? ' · ≈¥' + Number(v.estimatedCost).toFixed(3) : '';
-          return '<li class="ev"><span class="t">' + (v.decisions || 0) + ' 次</span><span>' + esc(title) + ' · ' + tok + ' tok' + cost + '</span></li>';
+          const wSpans = Array.isArray(v.watchSpans) ? v.watchSpans.map(x => x.label || ((x.from || '') + '–' + (x.to || ''))).join('、') : '';
+          const watchBits = [wSpans, '看了 ' + (v.viewedSeconds || 0) + ' 秒', v.finished != null ? (v.finished ? '已看完' : '正在看') : ''].filter(Boolean).join(' · ');
+          return '<li class="ev"><span class="t">' + (v.decisions || 0) + ' 次</span><span>' + esc(title) + ' · ' + tok + ' tok' + cost + '</span>' + (watchBits ? '<div class="hist-meta">' + esc(watchBits) + '</div>' : '') + '</li>';
         }).join('') : '<li class="ev">今天还没有观看记录</li>';
       } else {
         $('balance').textContent = '—';
@@ -272,23 +268,12 @@ async function refresh() {
       $('balanceSub').textContent = '余额信息读取失败';
     }
 
-    // 观看历史（今天）
-    try {
-      const hist = Array.isArray(H && H.videos) ? H.videos : [];
-      $('watchHistory').innerHTML = hist.length ? hist.map(v => {
-        const spans = Array.isArray(v.spans) && v.spans.length ? v.spans.map(x => x.label || (x.from + '–' + x.to)).join('、') : '—';
-        const title = String(v.title || v.id || '未知作品').slice(0, 26);
-        const words = (v.finished ? '已看完' : '正在看') + ' · 看了 ' + (v.viewedSeconds || 0) + ' 秒';
-        return '<li class="ev"><span>' + esc(title) + '</span><div class="hist-meta">' + esc((v.author ? '@' + v.author + ' · ' : '') + spans) + '</div><div class="hist-meta">' + esc(words) + '</div></li>';
-      }).join('') : '<li class="ev">今天还没有观看历史</li>';
-    } catch {}
-
     // 最近决定
     const d = W.lastDecision || {};
     $('decision').textContent = d.action ? d.action + ' — ' + (d.reason || '') : '还没有观看记录';
     $('decisionSub').textContent = (W.lastError ? '上次错误：' + W.lastError : '') +
       (d.reflection ? ' ｜ 反思：' + d.reflection : '');
-    const hlist = Array.isArray(H && H.videos) ? H.videos : [];
+    const hlist = Array.isArray(B && B.videos) ? B.videos : [];
     const curVideoId = (W.currentVideo && W.currentVideo.id) ? String(W.currentVideo.id) : '';
     const curRec = curVideoId ? hlist.find(v => String(v.id) === curVideoId) : null;
     const watchingNow = !!W.running && !['waiting', 'idle'].includes(W.phase || '');

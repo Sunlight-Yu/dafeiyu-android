@@ -54,9 +54,7 @@ public class MainActivity extends Activity {
     private LinearLayout chatBox;
     private ProgressBar reqBar, minBar;
     private LinearLayout videoBox;
-    private LinearLayout historyBox;
     private TextView decisionStatus;
-    private String lastHistoryKey = null;
     private TextView decisionChip, decisionText, decisionRefl, decisionErr;
     private String lastVideosKey = null, lastDecisionChip = "", lastDecisionText = "", lastDecisionRefl = "";
     private LinearLayout topicBox;
@@ -79,7 +77,7 @@ public class MainActivity extends Activity {
     private final Handler ui = new Handler(Looper.getMainLooper());
     private Typeface display, body;
 
-    private static class Snap { JSONObject inter, chat, watch, video, bill, recent, state, topics, history; }
+    private static class Snap { JSONObject inter, chat, watch, video, bill, recent, state, topics; }
 
     private int dp(int v) { return (int) TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v, getResources().getDisplayMetrics()); }
     private GradientDrawable roundBg(int color, int radius, int strokeColor) {
@@ -354,14 +352,6 @@ public class MainActivity extends Activity {
         videoPage.addView(videoCard, lp(6, 12));
         entrance.add(videoCard);
 
-        addSection(videoPage, "观看历史（今天）");
-        LinearLayout historyCard = card();
-        historyBox = new LinearLayout(this);
-        historyBox.setOrientation(LinearLayout.VERTICAL);
-        historyCard.addView(historyBox);
-        videoPage.addView(historyCard, lp(6, 12));
-        entrance.add(historyCard);
-
         // 对话页
         LinearLayout chatPage = newPage();
         addSection(chatPage, "最近对话");
@@ -486,7 +476,6 @@ public class MainActivity extends Activity {
             s.chat = new JSONObject(api("/api/chat/state", "GET", null, 10000));
             s.watch = new JSONObject(api("/api/watch/state", "GET", null, 10000));
             s.video = new JSONObject(api("/api/video/status", "GET", null, 10000));
-            try { s.history = new JSONObject(api("/api/watch/history", "GET", null, 10000)); } catch (Exception ignored) {}
             quickOk = true;
         } catch (Exception e) { lastError = String.valueOf(e.getMessage()); }
         Snap old = snap;
@@ -495,7 +484,6 @@ public class MainActivity extends Activity {
             if (s.chat == null) s.chat = old.chat;
             if (s.watch == null) s.watch = old.watch;
             if (s.video == null) s.video = old.video;
-            if (s.history == null) s.history = old.history;
             s.bill = old.bill; s.recent = old.recent;
             s.state = old.state;
             s.topics = old.topics;
@@ -679,7 +667,7 @@ public class MainActivity extends Activity {
         if (!lastErr.isEmpty()) decisionErr.setText(lastErr);
 
         renderVideos(bill, s.topics);
-        renderHistory(s.history, watch);
+        renderDecisionStatus(bill, watch);
         renderTopics(s.topics);
         renderChat(recent);
 
@@ -811,6 +799,21 @@ public class MainActivity extends Activity {
             String tok = total >= 1000 ? String.format(Locale.US, "%.1fk", total / 1000.0) : String.valueOf(total);
             String cost = v.has("estimatedCost") ? " · " + String.format(Locale.US, "约¥%.3f", v.optDouble("estimatedCost", 0)) : "";
             block.addView(tv(v.optInt("decisions", 0) + " 次 · 消耗 " + tok + " tokens" + cost, 10.5f, SUB), lp(3, 0));
+            JSONArray wSpans = v.optJSONArray("watchSpans");
+            StringBuilder ws = new StringBuilder();
+            if (wSpans != null) for (int k = 0; k < Math.min(4, wSpans.length()); k++) {
+                JSONObject sp = wSpans.optJSONObject(k);
+                if (sp == null) continue;
+                String label = sp.optString("label", "");
+                if (label.isEmpty()) continue;
+                if (ws.length() > 0) ws.append("、");
+                ws.append(label);
+            }
+            if (ws.length() > 0 || v.has("viewedSeconds")) {
+                String line = "观看 " + (ws.length() > 0 ? ws.toString() + " · " : "") + "看了 " + v.optInt("viewedSeconds", 0) + " 秒";
+                if (v.has("finished")) line += (v.optBoolean("finished", false) ? " · 已看完" : " · 正在看");
+                block.addView(tv(line, 10.5f, 0xFF8C8698), lp(2, 0));
+            }
             JSONArray tags = tagMap != null ? tagMap.optJSONArray(v.optString("id", "")) : null;
             if (tags != null && tags.length() > 0) {
                 StringBuilder tb = new StringBuilder();
@@ -829,72 +832,9 @@ public class MainActivity extends Activity {
         }
     }
 
-    private void renderHistory(JSONObject history, JSONObject watch) {
-        if (historyBox == null) return;
-        JSONArray videos = history != null ? history.optJSONArray("videos") : null;
-        StringBuilder key = new StringBuilder();
-        if (videos != null) for (int i = 0; i < Math.min(6, videos.length()); i++) {
-            JSONObject v = videos.optJSONObject(i); if (v == null) continue;
-            key.append(v.optString("id", "")).append('|').append(v.optInt("viewedSeconds", 0)).append('|').append(v.optBoolean("finished", false)).append('|');
-            JSONArray spans = v.optJSONArray("spans");
-            if (spans != null) for (int k = 0; k < Math.min(4, spans.length()); k++) key.append(spans.optJSONObject(k) != null ? spans.optJSONObject(k).optString("label", "") : "").append(',');
-            key.append(';');
-        }
-        if (lastHistoryKey != null && key.toString().equals(lastHistoryKey)) {
-            renderDecisionStatus(history, watch);
-            return;
-        }
-        lastHistoryKey = key.toString();
-        historyBox.removeAllViews();
-        if (videos == null || videos.length() == 0) {
-            TextView empty = tv("今天还没有观看历史", 12.5f, SUB);
-            empty.setGravity(Gravity.CENTER);
-            historyBox.addView(empty, lp(8, 6));
-            renderDecisionStatus(history, watch);
-            return;
-        }
-        int shown = Math.min(6, videos.length());
-        for (int i = 0; i < shown; i++) {
-            JSONObject v = videos.optJSONObject(i);
-            if (v == null) continue;
-            if (i > 0) {
-                View line = new View(this);
-                line.setBackgroundColor(0xFFF1EEF5);
-                LinearLayout.LayoutParams dl = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(1));
-                dl.topMargin = dp(9); dl.bottomMargin = dp(9);
-                historyBox.addView(line, dl);
-            }
-            LinearLayout block = new LinearLayout(this);
-            block.setOrientation(LinearLayout.VERTICAL);
-            String author = v.optString("author", "");
-            block.addView(tv("@" + (author.isEmpty() ? "未知作者" : author), 11, 0xFF8C8698));
-            String title = v.optString("title", v.optString("id", "未知作品"));
-            TextView t1 = tv(title, 12.5f, TEXT);
-            t1.setMaxLines(2);
-            t1.setEllipsize(android.text.TextUtils.TruncateAt.END);
-            block.addView(t1, lp(2, 0));
-            JSONArray spans = v.optJSONArray("spans");
-            StringBuilder sb = new StringBuilder();
-            if (spans != null) for (int k = 0; k < Math.min(4, spans.length()); k++) {
-                JSONObject sp = spans.optJSONObject(k);
-                if (sp == null) continue;
-                String label = sp.optString("label", "");
-                if (label.isEmpty()) continue;
-                if (sb.length() > 0) sb.append("、");
-                sb.append(label);
-            }
-            String when = sb.length() > 0 ? sb.toString() : "—";
-            String stat = (v.optBoolean("finished", false) ? "已看完" : "正在看") + " · 看了 " + v.optInt("viewedSeconds", 0) + " 秒";
-            block.addView(tv(when, 10.5f, 0xFF8C8698), lp(3, 0));
-            block.addView(tv(stat, 10.5f, 0xFFB75A93), lp(2, 0));
-            historyBox.addView(block);
-        }
-        renderDecisionStatus(history, watch);
-    }
-
-    private void renderDecisionStatus(JSONObject history, JSONObject watch) {
+    private void renderDecisionStatus(JSONObject bill, JSONObject watch) {
         if (decisionStatus == null) return;
-        JSONArray videos = history != null ? history.optJSONArray("videos") : null;
+        JSONArray videos = bill != null ? bill.optJSONArray("videos") : null;
         String curId = watch != null && watch.optJSONObject("currentVideo") != null ? watch.optJSONObject("currentVideo").optString("id", "") : "";
         String phase = watch != null ? watch.optString("phase", "") : "";
         boolean running = watch != null && watch.optBoolean("running", false);

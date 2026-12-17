@@ -1,5 +1,7 @@
 import fs from 'node:fs/promises';
+import fsSync from 'node:fs';
 import path from 'node:path';
+import { resolveRuntimePaths } from './runtime-paths.mjs';
 
 // 估算用单价（人民币 / 百万 tokens）：与 DeepSeek 公开口径近似，只用于看板估算。
 export const BILLING_PRICES = Object.freeze({ inputPerM: 2, cacheHitPerM: 0.2, outputPerM: 3 });
@@ -10,11 +12,12 @@ const dayKey = (time) =>
 const num = (value) => (Number.isFinite(Number(value)) ? Number(value) : 0);
 
 export class BillingService {
-  constructor({ apiKey = '', stateDir, watchService, usageLedger, now = Date.now } = {}) {
+  constructor({ apiKey = '', stateDir, watchService, usageLedger, personaMemory, now = Date.now } = {}) {
     this.apiKey = apiKey;
     this.stateDir = stateDir;
     this.watchService = watchService;
     this.usageLedger = usageLedger;
+    this.personaMemory = personaMemory;
     this.now = now;
     this.historyFile = path.join(stateDir, 'balance-history.json');
     this.videoFile = path.join(stateDir, 'video-costs.json');
@@ -128,6 +131,52 @@ export class BillingService {
     await this.saveVideoState();
   }
 
+  // 每条视频的观看时间段与累计秒数：只从真实观看片段汇总，和视频消耗并排展示。
+  videoWatchInfo() {
+    try {
+      const stateFile = this.personaMemory?.stateFile || path.join(resolveRuntimePaths().memoryDir, 'persona', 'state.json');
+      const memory = JSON.parse(fsSync.readFileSync(stateFile, 'utf8'));
+      const today = dayKey(this.now());
+      const clock = value => new Intl.DateTimeFormat('zh-CN', { timeZone: 'Asia/Shanghai', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date(value));
+      const rows = new Map();
+      for (const sample of memory.behavior?.viewings || []) {
+        if (!sample || !Number.isFinite(sample.at) || dayKey(sample.at) !== today) continue;
+        const id = String(sample.videoId || '');
+        if (!id) continue;
+        let row = rows.get(id);
+        if (!row) { row = { spans: [], viewedSeconds: 0, maxTime: 0, duration: 0, lastAt: 0 }; rows.set(id, row); }
+        const wall = Number.isFinite(sample.wallSeconds) ? Math.max(0, sample.wallSeconds) : 0;
+        row.viewedSeconds += wall;
+        row.maxTime = Math.max(row.maxTime, Number(sample.to?.time) || 0);
+        row.duration = Math.max(row.duration, Number(sample.to?.duration) || 0);
+        row.spans.push({ start: sample.at - wall * 1000, end: sample.at });
+        row.lastAt = Math.max(row.lastAt, sample.at);
+      }
+      for (const observation of memory.observations || []) {
+        const row = rows.get(String(observation?.videoId || ''));
+        if (!row) continue;
+        const d = Number(observation?.playback?.duration);
+        if (Number.isFinite(d) && d > row.duration) row.duration = d;
+      }
+      const out = {};
+      for (const [id, row] of rows) {
+        row.spans.sort((a, b) => a.start - b.start);
+        const merged = [];
+        for (const span of row.spans) {
+          const last = merged[merged.length - 1];
+          if (last && span.start <= last.end + 120_000) last.end = Math.max(last.end, span.end);
+          else merged.push({ start: span.start, end: span.end });
+        }
+        out[id] = {
+          watchSpans: merged.slice(0, 6).map(span => ({ from: clock(span.start), to: clock(span.end), label: clock(span.start) + '–' + clock(span.end) })),
+          viewedSeconds: Math.round(row.viewedSeconds),
+          finished: row.duration > 0 && row.maxTime >= row.duration - 1.5,
+        };
+      }
+      return out;
+    } catch { return {}; }
+  }
+
   async state() {
     try { await this.refreshBalance({ force: false }); } catch (error) { this.lastError = String(error?.message || error).slice(0, 120); }
     try { await this.trackVideoUsage(); } catch {}
@@ -141,8 +190,10 @@ export class BillingService {
     const points = this.history.filter((item) => dayKey(item.at) === todayKey);
     const baseline = points.length ? points[0].total : null;
     const todaySpent = baseline !== null && this.balance ? Math.max(0, baseline - this.balance.totalBalance) : null;
+    let watchInfo = {};
+    try { watchInfo = this.videoWatchInfo(); } catch {}
     const videos = Object.values(this.videoState.videos)
-      .map((video) => ({ ...video, estimatedCost: blended ? video.totalTokens * blended : null }))
+      .map((video) => ({ ...video, estimatedCost: blended ? video.totalTokens * blended : null, ...(watchInfo[video.id] || {}) }))
       .sort((a, b) => b.lastAt - a.lastAt)
       .slice(0, 12);
     return {

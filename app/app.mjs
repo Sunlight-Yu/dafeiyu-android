@@ -104,7 +104,7 @@ export function createApiServer({ controller, config, personaMemory, watchServic
   if (staticRoot !== undefined && (typeof staticRoot !== 'string' || !path.isAbsolute(staticRoot))) throw new Error('静态资源目录必须是绝对路径。');
   const stateDir = videoLimits?.stateDir ?? resolveRuntimePaths().stateDir;
   const usageLedger = new UsageLedger({ stateDir }), optionsService = watchService?.optionsService || new WatchOptions({ stateDir });
-  const billingService = new BillingService({ apiKey: config.apiKey, stateDir, watchService, usageLedger });
+  const billingService = new BillingService({ apiKey: config.apiKey, stateDir, watchService, usageLedger, personaMemory });
   agent.usageLedger = usageLedger;
   for (const service of [chatService, sparkService]) if (service?.agent) { service.agent.usageLedger = usageLedger; service.agent.source = 'api'; }
   watchSchedule ??= new ScheduledWatch({
