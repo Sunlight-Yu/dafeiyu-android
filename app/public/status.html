@@ -278,8 +278,8 @@ async function refresh() {
     const resting = !!W.running && (W.phase === 'waiting') && !!d.action;
     let actionChip = actionZh(d.action);
     if (resting && d.action === 'stay') actionChip = '停留•等会儿再刷下一条';
-    else if (d.action === 'share') actionChip = '停留•正在回复';
-    else if (['search','skip','comment'].includes(d.action)) actionChip = '在线•正在忙自己的事';
+    else if (d.action === 'share') actionChip = '在线•正在分享';
+    else if (['search','skip','comment'].includes(d.action)) actionChip = '在线•找想看的';
     $('decision').textContent = d.action ? actionChip + ' — ' + (d.reason || '') : '还没有观看记录';
     $('decisionSub').textContent = (W.lastError ? '上次错误：' + W.lastError : '') +
       (d.reflection ? ' ｜ 反思：' + d.reflection : '');

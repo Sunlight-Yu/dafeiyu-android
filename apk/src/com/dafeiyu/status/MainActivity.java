@@ -648,8 +648,8 @@ public class MainActivity extends Activity {
             String chip = actionLabel(action);
             boolean resting = watch.optBoolean("running", false) && "waiting".equals(watch.optString("phase", ""));
             if (resting && "stay".equals(action)) chip = "停留•等会儿再刷下一条";
-            else if ("share".equals(action)) chip = "停留•正在回复";
-            else if ("search".equals(action) || "skip".equals(action) || "comment".equals(action)) chip = "在线•正在忙自己的事";
+            else if ("share".equals(action)) chip = "在线•正在分享";
+            else if ("search".equals(action) || "skip".equals(action) || "comment".equals(action)) chip = "在线•找想看的";
             String reason = lastDec.optString("reason", "（没写理由）");
             String refl = lastDec.optString("reflection", "");
             if (!chip.equals(lastDecisionChip)) { lastDecisionChip = chip; decisionChip.setText(chip); pop(decisionChip); }
