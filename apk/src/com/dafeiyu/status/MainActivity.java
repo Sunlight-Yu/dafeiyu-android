@@ -548,11 +548,9 @@ public class MainActivity extends Activity {
         boolean watchBusy = watchRunning && !"waiting".equals(wphase) && !"idle".equals(wphase);
         if (starting) { d = "正在启动"; dsub = "正在准备所有服务"; }
         else if ("deferred".equals(pstatus)) {
-            d = "看到了，但现在还不想回，等会儿回";
-            if (!watchRunning) dsub = "我在发呆";
-            else if ("waiting".equals(wphase)) dsub = "我在休息";
-            else if ("idle".equals(wphase)) dsub = "我在发呆";
-            else dsub = "先看会儿视频";
+            boolean watchingNow = watchRunning && !"waiting".equals(wphase) && !"idle".equals(wphase);
+            if (watchingNow) { d = "正在刷视频，等会儿回"; dsub = "主人给我发消息，我看到了"; }
+            else { d = "看到了，但现在还不想回，等会儿回"; if (!watchRunning) dsub = "我在发呆"; else dsub = "我在休息"; }
         } else if (watchBusy && !chatReplying && !chatSeeing) {
             String phaseText = "listening".equals(wphase) ? "正在听音乐"
                 : "model".equals(wphase) ? "正在挑选下一条视频"

@@ -78,7 +78,8 @@ export function interactionPresence({chat={},share={},watch={},modelReady=false,
     const activeSeeing = contacts.some(item => ['reading', 'observing', 'model'].includes(item.pending?.phase));
     const sending = contacts.some(item => ['sending', 'outbound-wait', 'recovering'].includes(item.pending?.phase));
     const deferred = contacts.find(item => item.pending?.phase === 'deferred' && typeof item.pending.thought === 'string' && item.pending.thought.trim());
-    if (deferred && !sending && !activeSeeing && !pending.length) return result('deferred', true, '在线 · 等会儿再回', deferred.pending.thought.trim());
+    const deferredWhileWatching = watchActive && !['waiting', 'idle'].includes(watchPhase || '');
+    if (deferred && !sending && !activeSeeing && !pending.length) return result('deferred', true, deferredWhileWatching ? '在线 · 正在刷视频' : '在线 · 等会儿再回', deferred.pending.thought.trim());
     const seeing = activeSeeing || sawRecent;
     if (seeing && !sending) return result('seeing', true, '在线 · 我看到了', '主人给我发消息，我看到了；我还在想什么时候回。');
     if (sending) return result('replying',true,'在线 · 正在回复','正在处理许可会话的消息。');

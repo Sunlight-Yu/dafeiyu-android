@@ -189,9 +189,9 @@ async function refresh() {
       doing = '正在启动';
       doingSub = '正在准备所有服务';
     } else if (pstatus === 'deferred') {
-      doing = '看到了，但现在还不想回，等会儿回';
-      const dp = W.phase || '';
-      doingSub = !W.running ? '我在发呆' : dp === 'waiting' ? '我在休息' : dp === 'idle' ? '我在发呆' : '先看会儿视频';
+      const watchingNow = W.running && !['waiting', 'idle'].includes(W.phase || '');
+      doing = watchingNow ? '正在刷视频，等会儿回' : '看到了，但现在还不想回，等会儿回';
+      doingSub = watchingNow ? '主人给我发消息，我看到了' : (W.running ? '我在休息' : '我在发呆');
     } else if (watching && !chatReplying && !chatSeeing) {
       const phaseText = W.phase === 'listening' ? '正在听音乐' : W.phase === 'model' ? '正在挑选下一条视频' : W.phase === 'sharing' ? '正在分享视频' : W.phase === 'comment-model' ? '正在想评论' : W.phase === 'preparing' ? '正在准备视频' : '正在刷视频';
       doing = '📺 ' + phaseText;

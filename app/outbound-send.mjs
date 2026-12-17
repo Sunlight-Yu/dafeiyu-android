@@ -9,12 +9,13 @@ const identifier = value => typeof value === 'string' && value.trim() === value 
 const shanghaiDay = value => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(value));
 const failure = (message, code = 'OUTBOUND_INVALID') => Object.assign(new Error(message), { code, status: 409, beforeDelivery: true });
 const lockInitializationGraceMs = 500;
+const staleGuardRecoveryMs = 60_000;
 
 // 三种发送共用同一把本机锁；账本只保存可核对的发出凭据，不保存正文。
 export class OutboundCoordinator {
-  constructor({ stateDir = resolveRuntimePaths().stateDir, source = 'api', now = Date.now, waitMs = 5000 } = {}) {
+  constructor({ stateDir = resolveRuntimePaths().stateDir, source = 'api', now = Date.now, waitMs = 5000, staleGuardMs = staleGuardRecoveryMs } = {}) {
     if (!['api', 'dsh'].includes(source) || typeof now !== 'function' || !Number.isSafeInteger(waitMs) || waitMs < 0 || waitMs > 30_000) throw new TypeError('发出消息协调器的入口、时钟或等待预算不正确。');
-    Object.assign(this, { stateDir, source, now, waitMs });
+    Object.assign(this, { stateDir, source, now, waitMs, staleGuardMs });
     this.guardFile = path.join(stateDir, 'outbound-send.guard');
     this.receiptsFile = path.join(stateDir, 'outbound-receipts.json');
   }
@@ -64,7 +65,20 @@ export class OutboundCoordinator {
         try { current = JSON.parse(contents); }
         catch { throw failure('共同发送锁不完整，需要核对；未自动移除。', 'OUTBOUND_RECOVERY_REQUIRED'); }
         if (!Number.isSafeInteger(current?.pid) || current.pid < 1 || !identifier(current.token)) throw failure('共同发送锁身份不明，需要核对；未自动移除。', 'OUTBOUND_RECOVERY_REQUIRED');
-        try { process.kill(current.pid, 0); } catch (probe) { if (probe.code !== 'EPERM') throw failure('上次共同发送锁仍在，需要先核对发送结果；未抢锁。', 'OUTBOUND_RECOVERY_REQUIRED'); }
+        try { process.kill(current.pid, 0); } catch (probe) {
+          if (probe.code !== 'EPERM') {
+            const age = Date.now() - stat.mtimeMs;
+            if (Number.isFinite(age) && age >= this.staleGuardMs) {
+              try {
+                const latest = JSON.parse(fs.readFileSync(this.guardFile, 'utf8'));
+                if (latest?.pid === current.pid && latest?.token === current.token) fs.unlinkSync(this.guardFile);
+                console.warn('发现已退出进程留下的共同发送锁（pid=' + current.pid + '，锁龄 ' + Math.round(age / 1000) + ' 秒），已清理后重试。');
+                continue;
+              } catch {}
+            }
+            throw failure('上次共同发送锁仍在，需要先核对发送结果；未抢锁。', 'OUTBOUND_RECOVERY_REQUIRED');
+          }
+        }
         if (Date.now() - started >= this.waitMs) throw failure('另一项聊天或分享仍在发送，已保留待发内容，请稍后重试。', 'OUTBOUND_BUSY');
         await delay(Math.min(40, Math.max(1, this.waitMs - (Date.now() - started))), undefined, { signal });
         continue;
