@@ -259,7 +259,7 @@ async function refresh() {
           const watchingNow = !!W.running && !['waiting', 'idle'].includes(W.phase || '');
           const curId = W.currentVideo && W.currentVideo.id ? String(W.currentVideo.id) : '';
           const isCurrent = watchingNow && curId === String(v.id);
-          const vstate = isCurrent ? '正在看' : '已看完';
+          const vstate = isCurrent ? '正在看' : (v.finished === true ? '已看完' : '未看完');
           const watchBits = [wSpans, '看了 ' + (v.viewedSeconds || 0) + ' 秒', vstate].filter(Boolean).join(' · ');
           return '<li class="ev"><span class="t">' + (v.decisions || 0) + ' 次</span><span>' + esc(title) + ' · ' + tok + ' tok' + cost + '</span>' + (watchBits ? '<div class="hist-meta">' + esc(watchBits) + '</div>' : '') + '</li>';
         }).join('') : '<li class="ev">今天还没有观看记录</li>';
@@ -281,7 +281,7 @@ async function refresh() {
     const curVideoId = (W.currentVideo && W.currentVideo.id) ? String(W.currentVideo.id) : '';
     const watchingNow = !!W.running && !['waiting', 'idle'].includes(W.phase || '');
     const statusEl = $('decisionStatus');
-    const hStatus = v => (watchingNow && curVideoId && String(v.id) === curVideoId) ? '正在看' : '已看完';
+    const hStatus = v => (watchingNow && curVideoId && String(v.id) === curVideoId) ? '正在看' : (v.finished === true ? '已看完' : '未看完');
     if (hlist.length) {
       const cur = curVideoId ? hlist.find(v => String(v.id) === curVideoId) : null;
       statusEl.hidden = false; statusEl.textContent = cur ? hStatus(cur) : ((watchingNow && curVideoId) ? '正在看' : hStatus(hlist[0]));

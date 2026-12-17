@@ -845,7 +845,7 @@ public class MainActivity extends Activity {
         String phase = watch != null ? watch.optString("phase", "") : "";
         boolean watchingNow = watch != null && watch.optBoolean("running", false) && !"waiting".equals(phase) && !"idle".equals(phase);
         if (watchingNow && video != null && curId.equals(video.optString("id", ""))) return "正在看";
-        return "已看完";
+        return video != null && video.optBoolean("finished", false) ? "已看完" : "未看完";
     }
 
     private void renderDecisionStatus(JSONObject bill, JSONObject watch) {
