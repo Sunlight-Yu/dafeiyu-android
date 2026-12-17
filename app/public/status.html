@@ -256,7 +256,11 @@ async function refresh() {
           const tok = v.totalTokens ? (v.totalTokens >= 1000 ? Math.round(v.totalTokens / 100) / 10 + 'k' : String(v.totalTokens)) : '0';
           const cost = v.estimatedCost != null ? ' · ≈¥' + Number(v.estimatedCost).toFixed(3) : '';
           const wSpans = Array.isArray(v.watchSpans) ? v.watchSpans.map(x => x.label || ((x.from || '') + '–' + (x.to || ''))).join('、') : '';
-          const watchBits = [wSpans, '看了 ' + (v.viewedSeconds || 0) + ' 秒', v.finished != null ? (v.finished ? '已看完' : '正在看') : ''].filter(Boolean).join(' · ');
+          const watchingNow = !!W.running && !['waiting', 'idle'].includes(W.phase || '');
+          const curId = W.currentVideo && W.currentVideo.id ? String(W.currentVideo.id) : '';
+          const isCurrent = watchingNow && curId === String(v.id);
+          const vstate = isCurrent ? '正在看' : '已看完';
+          const watchBits = [wSpans, '看了 ' + (v.viewedSeconds || 0) + ' 秒', vstate].filter(Boolean).join(' · ');
           return '<li class="ev"><span class="t">' + (v.decisions || 0) + ' 次</span><span>' + esc(title) + ' · ' + tok + ' tok' + cost + '</span>' + (watchBits ? '<div class="hist-meta">' + esc(watchBits) + '</div>' : '') + '</li>';
         }).join('') : '<li class="ev">今天还没有观看记录</li>';
       } else {
@@ -275,14 +279,12 @@ async function refresh() {
       (d.reflection ? ' ｜ 反思：' + d.reflection : '');
     const hlist = Array.isArray(B && B.videos) ? B.videos : [];
     const curVideoId = (W.currentVideo && W.currentVideo.id) ? String(W.currentVideo.id) : '';
-    const curRec = curVideoId ? hlist.find(v => String(v.id) === curVideoId) : null;
     const watchingNow = !!W.running && !['waiting', 'idle'].includes(W.phase || '');
     const statusEl = $('decisionStatus');
-    if (curRec || (watchingNow && curVideoId)) {
-      const finished = curRec ? curRec.finished === true : false;
-      statusEl.hidden = false; statusEl.textContent = (watchingNow || !finished) ? '正在看' : '已看完';
-    } else if (hlist.length) {
-      statusEl.hidden = false; statusEl.textContent = hlist[0].finished ? '已看完' : '正在看';
+    const hStatus = v => (watchingNow && curVideoId && String(v.id) === curVideoId) ? '正在看' : '已看完';
+    if (hlist.length) {
+      const cur = curVideoId ? hlist.find(v => String(v.id) === curVideoId) : null;
+      statusEl.hidden = false; statusEl.textContent = cur ? hStatus(cur) : ((watchingNow && curVideoId) ? '正在看' : hStatus(hlist[0]));
     } else { statusEl.hidden = true; statusEl.textContent = ''; }
 
     $('foot').textContent = '最后刷新 ' + new Date().toTimeString().slice(0,8) + ' · 状态实时刷新 / 数据 5 秒';

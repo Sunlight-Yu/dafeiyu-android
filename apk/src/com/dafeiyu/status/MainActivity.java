@@ -666,7 +666,7 @@ public class MainActivity extends Activity {
         decisionErr.setVisibility(lastErr.isEmpty() ? View.GONE : View.VISIBLE);
         if (!lastErr.isEmpty()) decisionErr.setText(lastErr);
 
-        renderVideos(bill, s.topics);
+        renderVideos(bill, s.topics, watch);
         renderDecisionStatus(bill, watch);
         renderTopics(s.topics);
         renderChat(recent);
@@ -752,7 +752,7 @@ public class MainActivity extends Activity {
         }
     }
 
-    private void renderVideos(JSONObject bill, JSONObject topics) {
+    private void renderVideos(JSONObject bill, JSONObject topics, JSONObject watch) {
         JSONArray videos = bill.optJSONArray("videos");
         JSONObject tagMap = topics != null ? topics.optJSONObject("videos") : null;
         StringBuilder key = new StringBuilder();
@@ -811,7 +811,7 @@ public class MainActivity extends Activity {
             }
             if (ws.length() > 0 || v.has("viewedSeconds")) {
                 String line = "观看 " + (ws.length() > 0 ? ws.toString() + " · " : "") + "看了 " + v.optInt("viewedSeconds", 0) + " 秒";
-                if (v.has("finished")) line += (v.optBoolean("finished", false) ? " · 已看完" : " · 正在看");
+                line += " · " + videoStatus(v, watch);
                 block.addView(tv(line, 10.5f, 0xFF8C8698), lp(2, 0));
             }
             JSONArray tags = tagMap != null ? tagMap.optJSONArray(v.optString("id", "")) : null;
@@ -832,27 +832,33 @@ public class MainActivity extends Activity {
         }
     }
 
+    private String videoStatus(JSONObject video, JSONObject watch) {
+        String curId = watch != null && watch.optJSONObject("currentVideo") != null ? watch.optJSONObject("currentVideo").optString("id", "") : "";
+        String phase = watch != null ? watch.optString("phase", "") : "";
+        boolean watchingNow = watch != null && watch.optBoolean("running", false) && !"waiting".equals(phase) && !"idle".equals(phase);
+        if (watchingNow && video != null && curId.equals(video.optString("id", ""))) return "正在看";
+        return "已看完";
+    }
+
     private void renderDecisionStatus(JSONObject bill, JSONObject watch) {
         if (decisionStatus == null) return;
         JSONArray videos = bill != null ? bill.optJSONArray("videos") : null;
         String curId = watch != null && watch.optJSONObject("currentVideo") != null ? watch.optJSONObject("currentVideo").optString("id", "") : "";
         String phase = watch != null ? watch.optString("phase", "") : "";
-        boolean running = watch != null && watch.optBoolean("running", false);
-        boolean watchingNow = running && !"waiting".equals(phase) && !"idle".equals(phase);
-        boolean found = false, finished = false;
-        if (videos != null && !curId.isEmpty()) for (int i = 0; i < videos.length(); i++) {
+        boolean watchingNow = watch != null && watch.optBoolean("running", false) && !"waiting".equals(phase) && !"idle".equals(phase);
+        JSONObject current = null, first = null;
+        if (videos != null) for (int i = 0; i < videos.length(); i++) {
             JSONObject v = videos.optJSONObject(i);
-            if (v != null && curId.equals(v.optString("id", ""))) { found = true; finished = v.optBoolean("finished", false); break; }
+            if (v == null) continue;
+            if (first == null) first = v;
+            if (!curId.isEmpty() && curId.equals(v.optString("id", ""))) current = v;
         }
-        if (found || (watchingNow && !curId.isEmpty())) {
+        if (watchingNow && current != null) { decisionStatus.setVisibility(View.VISIBLE); decisionStatus.setText("正在看"); }
+        else if (watchingNow && !curId.isEmpty()) { decisionStatus.setVisibility(View.VISIBLE); decisionStatus.setText("正在看"); }
+        else if (current != null || first != null) {
             decisionStatus.setVisibility(View.VISIBLE);
-            decisionStatus.setText(watchingNow ? "正在看" : "已看完");
-        } else if (videos != null && videos.length() > 0) {
-            decisionStatus.setVisibility(View.VISIBLE);
-            decisionStatus.setText(videos.optJSONObject(0) != null && videos.optJSONObject(0).optBoolean("finished", false) ? "已看完" : "正在看");
-        } else {
-            decisionStatus.setVisibility(View.GONE);
-        }
+            decisionStatus.setText(videoStatus(current != null ? current : first, watch));
+        } else decisionStatus.setVisibility(View.GONE);
     }
 
     private void renderChat(JSONObject recent) {
