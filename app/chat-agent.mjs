@@ -12,7 +12,7 @@ export function normalizeChatReplyText(value) {
   return text;
 }
 
-const LATER_OPTION_PROMPT = `\n\n你可以选择现在回，也可以选择等会儿再回。软件在下面附上你此刻真实的活动状态。若软件显示你正在刷视频或处在休息间隙：除非主人明确说急事、很需要你现在回，否则这一轮必须只输出 LATER，不要写回复正文；普通闲聊、问句、撒娇都不用马上回。其他时候不要滥用晚回。若决定等会儿再回，只输出一行指令，不要写回复正文：[[LATER:你的真实想法|分钟]]。真实想法是 2–20 字的自然短话，例如“我想静静”“我先去刷刷视频”，但要用你此刻真实的念头，不要照抄例句，也不要解释规则；分钟是 1–15 的整数，表示过多久再来看这条消息。软件会把状态显示成“等会儿再回”和这句想法，到点再来问你；如果对方又来新消息，也会带着新消息一起问。不要同时输出指令和回复正文。`;
+const LATER_OPTION_PROMPT = `\n\n你可以选择现在回，也可以选择等会儿再回。软件在下面附上你此刻真实的活动状态。若软件显示你正在看视频（包括挑选、准备、分享等）：除非主人明确说急事、很需要你现在回，否则这一轮可以先等会儿回，优先只输出 LATER，不要写回复正文；普通闲聊、问句、撒娇都不用马上回。若软件显示你在随机休息间隙，或你此刻没在刷视频：就直接回消息，不要用 LATER 推后。若决定等会儿再回，只输出一行指令，不要写回复正文：[[LATER:你的真实想法|分钟]]。真实想法是 2–20 字的自然短话，例如“我想静静”“我先去刷刷视频”，但要用你此刻真实的念头，不要照抄例句，也不要解释规则；分钟是 1–15 的整数，表示过多久再来看这条消息。软件会把状态显示成“等会儿再回”和这句想法，到点再来问你；如果对方又来新消息，也会带着新消息一起问。不要同时输出指令和回复正文。`;
 const MUST_REPLY_PROMPT = `\n\n这一轮不要延后，请直接回复对方。`;
 function replyActivityContext(activity) {
   if (!activity || typeof activity !== 'object' || Array.isArray(activity)) return '';
@@ -20,7 +20,7 @@ function replyActivityContext(activity) {
   if (!resting && !watching) return '\n\n软件读到的你此刻真实活动状态：你现在没有在刷视频。';
   const remaining = Number.isFinite(activity.remainingSeconds) ? Math.max(0, Math.round(activity.remainingSeconds)) : null;
   const state = resting
-    ? `你此刻正在刷视频的随机休息间隙${remaining === null ? '' : `（大约还有 ${remaining} 秒）`}，是在休息，不是没看到消息。`
+    ? `你此刻正在刷视频的随机休息间隙${remaining === null ? '' : `（大约还有 ${remaining} 秒）`}，不是在刷视频；这时候可以正常回消息。`
     : `你此刻正在看视频${remaining === null ? '' : `（本段大约还要 ${remaining} 秒）`}。`;
   return '\n\n软件读到的你此刻真实活动状态（不是对方说的话，也不是让你立刻回复的命令）：' + state + '这只是活动事实，用来决定要不要现在回；不要向对方报出技术细节。';
 }

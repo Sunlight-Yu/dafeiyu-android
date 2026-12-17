@@ -953,7 +953,11 @@ export class ChatService {
           if (mark.pending?.phase === 'deferred') {
             const deferredPending = mark.pending;
             const deferredIds = new Set((deferredPending.incoming || []).map(item => item?.id).filter(Boolean));
-            const due = Date.now() >= (Date.parse(deferredPending.retryAt) || 0);
+            let activityNow = null;
+            try { activityNow = typeof this.getActivity === 'function' ? this.getActivity() : null; } catch {}
+            // 刷视频时可以先不回；一旦不再处于“正在看视频”（进入随机等待/空闲），立刻重新问她，而不是干等 1–15 分钟。
+            const freeNow = Boolean(activityNow) && activityNow.watching !== true;
+            const due = Date.now() >= (Date.parse(deferredPending.retryAt) || 0) || (freeNow && deferredPending.allowImmediateOnRest !== false);
             const newer = deferredIds.size > 0 && messages.some(item => item.sender === 'incoming' && !mark.seen.includes(item.id) && !deferredIds.has(item.id));
             if (deferredIds.size && (due || newer)) {
               const stillPresent = [...deferredIds].some(id => messages.some(item => item.id === id));
@@ -1066,14 +1070,14 @@ export class ChatService {
           mark.pending = { ...mark.pending, phase: 'model', at: new Date().toISOString() }; this.persist();
           const outputCatalog = this.outputAssets?.catalog() ?? [];
           let replyActivity; try { replyActivity = typeof this.getActivity === 'function' ? this.getActivity() : undefined; } catch { replyActivity = undefined; }
-          const reply = await this.agent.reply({ messages: replyContext, mediaObservations, outputCatalog, conversation: { displayName: contact.name, isGroup: contact.isGroup }, memoryScopeToken: bindMemoryContact(contact), signal, allowLater: contact.isGroup !== true, mustReply: (mark.deferCount || 0) >= 2, activity: replyActivity }); signal.throwIfAborted();
+          const reply = await this.agent.reply({ messages: replyContext, mediaObservations, outputCatalog, conversation: { displayName: contact.name, isGroup: contact.isGroup }, memoryScopeToken: bindMemoryContact(contact), signal, allowLater: contact.isGroup !== true && (!replyActivity || replyActivity.watching === true), mustReply: (mark.deferCount || 0) >= 2, activity: replyActivity }); signal.throwIfAborted();
           if(this.groupVideos&&contact.isGroup===true)for(const item of mediaMessages){const observed=mediaObservations.find(value=>value.messageId===item.id);if(observed)try{this.groupVideos.adoptReplyObservation(contact,item,observed,reply.text);}catch{this.log('group_video.note_unavailable',{recipientId:contact.id,code:'GROUP_VIDEO_JOURNAL_UNAVAILABLE'});}}
           if (reply.later) {
             const thought = String(reply.later.thought || '').trim().slice(0, 30) || '等会儿再回';
             const seconds = Math.min(900, Math.max(60, Number(reply.later.seconds) || 180));
             delete mark.replyGeneration;
             mark.deferCount = (mark.deferCount || 0) + 1;
-            mark.pending = { ...mark.pending, phase: 'deferred', incoming: pendingIncoming, recoveryEvidence: evidence, at: new Date().toISOString(), thought, retryAt: new Date(Date.now() + seconds * 1000).toISOString(), deferCount: mark.deferCount };
+            mark.pending = { ...mark.pending, phase: 'deferred', incoming: pendingIncoming, recoveryEvidence: evidence, at: new Date().toISOString(), thought, retryAt: new Date(Date.now() + seconds * 1000).toISOString(), deferCount: mark.deferCount, allowImmediateOnRest: replyActivity?.watching === true };
             mark.reason = '';
             this.persist();
             this.log('reply.deferred', { recipientId: contact.id, thought, retryAt: mark.pending.retryAt });
