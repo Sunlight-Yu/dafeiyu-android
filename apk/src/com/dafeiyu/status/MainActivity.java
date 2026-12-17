@@ -646,6 +646,8 @@ public class MainActivity extends Activity {
         if (lastDec != null && !lastDec.optString("action", "").isEmpty()) {
             String action = lastDec.optString("action", "");
             String chip = actionLabel(action);
+            boolean resting = watch.optBoolean("running", false) && "waiting".equals(watch.optString("phase", ""));
+            if (resting) chip += "stop".equals(action) ? "•休息一会儿" : "•休息一会儿再继续刷下一条";
             String reason = lastDec.optString("reason", "（没写理由）");
             String refl = lastDec.optString("reflection", "");
             if (!chip.equals(lastDecisionChip)) { lastDecisionChip = chip; decisionChip.setText(chip); pop(decisionChip); }

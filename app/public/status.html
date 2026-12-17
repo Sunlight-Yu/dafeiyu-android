@@ -198,7 +198,7 @@ async function refresh() {
       const phaseText = W.phase === 'listening' ? '正在听音乐' : W.phase === 'model' ? '正在挑选下一条视频' : W.phase === 'sharing' ? '正在分享视频' : W.phase === 'comment-model' ? '正在想评论' : W.phase === 'preparing' ? '正在准备视频' : '正在刷视频';
       doing = '📺 ' + phaseText;
       const d = W.lastDecision || {};
-      doingSub = (d.action ? '刚判断：' + d.action + ' — ' : '') + (d.reason || '');
+      doingSub = (d.action ? '刚判断：' + ({stay:'停留',skip:'换片',search:'搜索',share:'分享',comment:'评论',stop:'结束',watch:'观看'}[d.action] || d.action) + ' — ' : '') + (d.reason || '');
       const cv = W.currentVideo || {};
       if (cv.title) doingSub = (doingSub ? doingSub + ' · ' : '') + '正在看：' + String(cv.title).slice(0, 60);
       if (W.currentMusic && W.currentMusic.title) {
@@ -274,7 +274,10 @@ async function refresh() {
 
     // 最近决定
     const d = W.lastDecision || {};
-    $('decision').textContent = d.action ? d.action + ' — ' + (d.reason || '') : '还没有观看记录';
+    const actionZh = a => ({stay:'停留', skip:'换片', search:'搜索', share:'分享', comment:'评论', stop:'结束', watch:'观看'}[a] || a || '—');
+    const resting = !!W.running && (W.phase === 'waiting') && !!d.action;
+    const restSuffix = resting ? (d.action === 'stop' ? '•休息一会儿' : '•休息一会儿再继续刷下一条') : '';
+    $('decision').textContent = d.action ? actionZh(d.action) + restSuffix + ' — ' + (d.reason || '') : '还没有观看记录';
     $('decisionSub').textContent = (W.lastError ? '上次错误：' + W.lastError : '') +
       (d.reflection ? ' ｜ 反思：' + d.reflection : '');
     const hlist = Array.isArray(B && B.videos) ? B.videos : [];
