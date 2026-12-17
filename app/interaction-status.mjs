@@ -74,7 +74,7 @@ export function interactionPresence({chat={},share={},watch={},modelReady=false,
     if (available.length+isolated.length!==selected.length) return result('preparing',false,'准备中','正在核对所选会话的接收状态。');
     if (available.some(item=>!freshAt(item.lastCheckedAt,checkMaxAge+1))) return result('attention',false,'消息检查延迟','尚未及时完成许可会话检查，暂不能确认在线。');
 
-    const sawRecent = contacts.some(item => item.sawIncomingAt && Number.isFinite(timeOf(item.sawIncomingAt)) && now - timeOf(item.sawIncomingAt) < 60_000);
+    const sawRecent = contacts.some(item => item.sawIncomingAt && Number.isFinite(timeOf(item.sawIncomingAt)) && now - timeOf(item.sawIncomingAt) < 60_000 && item.pending?.phase !== 'handled-by-user');
     const activeSeeing = contacts.some(item => ['reading', 'observing', 'model'].includes(item.pending?.phase));
     const sending = contacts.some(item => ['sending', 'outbound-wait', 'recovering'].includes(item.pending?.phase));
     const deferred = contacts.find(item => item.pending?.phase === 'deferred' && typeof item.pending.thought === 'string' && item.pending.thought.trim());
