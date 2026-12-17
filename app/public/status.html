@@ -276,8 +276,11 @@ async function refresh() {
     const d = W.lastDecision || {};
     const actionZh = a => ({stay:'停留', skip:'换片', search:'搜索', share:'分享', comment:'评论', stop:'结束', watch:'观看'}[a] || a || '—');
     const resting = !!W.running && (W.phase === 'waiting') && !!d.action;
-    const restSuffix = (resting && d.action === 'stay') ? '•休息一会儿再继续刷下一条' : '';
-    $('decision').textContent = d.action ? actionZh(d.action) + restSuffix + ' — ' + (d.reason || '') : '还没有观看记录';
+    let actionChip = actionZh(d.action);
+    if (resting && d.action === 'stay') actionChip = '停留•等会儿再刷下一条';
+    else if (d.action === 'share') actionChip = '停留•正在回复';
+    else if (['search','skip','comment'].includes(d.action)) actionChip = '在线•正在忙自己的事';
+    $('decision').textContent = d.action ? actionChip + ' — ' + (d.reason || '') : '还没有观看记录';
     $('decisionSub').textContent = (W.lastError ? '上次错误：' + W.lastError : '') +
       (d.reflection ? ' ｜ 反思：' + d.reflection : '');
     const hlist = Array.isArray(B && B.videos) ? B.videos : [];
