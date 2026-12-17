@@ -39,11 +39,11 @@ export class ScheduledWatch {
     const watch=await this.getWatchState();if(watch?.running||watch?.busy||watch?.pendingRequests>0)return;
     let operation;this.control(()=>{if(!this.policy().enabled)return;const ledger=this.ledger(),last=ledger.runs.at(-1);
       const failedRuns=ledger.runs.filter(item=>item.key===slot.key&&item.status==='failed');
-      // 登录/验证等需要人工处理的失败当天不再自动重试；偶发运行失败（如换片输入未确认）允许自动重试（最多 50 次/天、间隔 2 分钟），配合视频页重建自愈。
+      // 登录/验证等需要人工处理的失败当天不再自动重试；偶发运行失败（如换片输入未确认）允许自动重试（最多 50 次/天、间隔 30 秒），配合视频页重建自愈。
       if(failedRuns.some(item=>/登录|验证|需要人工|账号异常|扫码|拖动滑块/.test(item.error||'')))return;
       if(failedRuns.length>=50)return;
       const lastFailed=failedRuns.at(-1);
-      if(lastFailed&&this.now()-Date.parse(lastFailed.completedAt||'')<120000)return;
+      if(lastFailed&&this.now()-Date.parse(lastFailed.completedAt||'')<30000)return;
       if(last?.key===slot.key&&last.status==='starting')return;
       if(last?.key===slot.key&&last.status==='started'&&['failed','needs_user'].includes(watch?.status)){last.status='failed';last.completedAt=new Date(this.now()).toISOString();last.error=explain(watch.lastError||'自主观看异常停止，请处理后重新开启允许观看。');ledger.lastError=last.error;write(this.ledgerFile,ledger);this.error=last.error;return;}
       operation={...slot,id:randomUUID(),source:this.source,pid:process.pid,startedAt:new Date(this.now()).toISOString(),status:'starting'};ledger.runs.push(operation);write(this.ledgerFile,ledger);

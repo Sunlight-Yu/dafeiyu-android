@@ -152,7 +152,7 @@ async function refresh() {
     // 在线状态
     const pres = I.presence || {};
     const pstatus = pres.status || 'attention';
-    if (wakeStarting && wakeRequestDone && W.running && C.running && (pres.online === true || ['online','replying','seeing','deferred'].includes(pstatus))) { wakeStarting = false; wakeRequestDone = false; }
+    if (wakeStarting && W.running && C.running && (pres.online === true || ['online','replying','seeing','deferred'].includes(pstatus))) { wakeStarting = false; wakeRequestDone = false; }
     setPill($('presence'), ['online', 'replying', 'seeing', 'deferred'].includes(pstatus) ? 'on' : 'warn',
       pres.label || (pstatus === 'online' ? '在线' : pstatus));
     $('presence').title = pres.reason || '';

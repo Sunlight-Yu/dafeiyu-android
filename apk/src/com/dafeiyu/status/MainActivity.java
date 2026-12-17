@@ -530,7 +530,7 @@ public class MainActivity extends Activity {
         boolean chatRunning = chat.optBoolean("running", false);
         boolean chatStarting = chat.optBoolean("starting", false);
         boolean watchRunning = watch.optBoolean("running", false);
-        if (wakeStarting && wakeRequestDone && chatRunning && watchRunning && pres != null && pres.optBoolean("online", false)) { wakeStarting = false; wakeRequestDone = false; }
+        if (wakeStarting && chatRunning && watchRunning && pres != null && pres.optBoolean("online", false)) { wakeStarting = false; wakeRequestDone = false; }
         JSONObject policy = inter.optJSONObject("policy");
         boolean policyEnabled = policy == null || policy.optBoolean("enabled", true);
 
