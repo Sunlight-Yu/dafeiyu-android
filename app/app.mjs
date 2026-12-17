@@ -134,6 +134,65 @@ export function createApiServer({ controller, config, personaMemory, watchServic
     return result;
   };
   let chatRecentCache = { at: 0, messages: [] };
+
+  // 视频观看历史：从人格记忆里的真实观察/观看片段聚合出每条的观看时间段、看了几秒、是否看完。
+  const watchHistorySnapshot = () => {
+    try {
+      const memory = personaMemory?.stateFile ? personaMemory.readFiles()?.state : null;
+      if (!memory || !Array.isArray(memory.observations)) return { date: '', videos: [] };
+      const shanghai = value => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(value));
+      const today = shanghai(Date.now());
+      const clock = value => new Intl.DateTimeFormat('zh-CN', { timeZone: 'Asia/Shanghai', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date(value));
+      const byId = new Map();
+      for (const observation of memory.observations) {
+        if (!observation?.videoId) continue;
+        if (!byId.has(observation.videoId)) byId.set(observation.videoId, { videoId: String(observation.videoId), title: observation.title || '', author: observation.author || '', duration: 0, spans: [], viewedSeconds: 0, maxTime: 0, lastAt: 0 });
+        const row = byId.get(observation.videoId);
+        const d = Number(observation.playback?.duration);
+        if (Number.isFinite(d) && d > 0) row.duration = Math.max(row.duration, d);
+      }
+      for (const sample of memory.behavior?.viewings || []) {
+        const row = byId.get(String(sample.videoId));
+        if (!row || !Number.isFinite(sample.at) || shanghai(sample.at) !== today) continue;
+        const wall = Number.isFinite(sample.wallSeconds) ? Math.max(0, sample.wallSeconds) : 0;
+        const start = sample.at - wall * 1000;
+        row.viewedSeconds += wall;
+        row.maxTime = Math.max(row.maxTime, Number(sample.to?.time) || 0);
+        const duration = Number(sample.to?.duration) || row.duration;
+        if (duration > 0) row.duration = Math.max(row.duration, duration);
+        row.spans.push({ start, end: sample.at });
+        row.lastAt = Math.max(row.lastAt, sample.at);
+      }
+      const videos = [...byId.values()].filter(row => row.spans.length).map(row => {
+        row.spans.sort((a, b) => a.start - b.start);
+        const merged = [];
+        for (const span of row.spans) {
+          const last = merged[merged.length - 1];
+          if (last && span.start <= last.end + 120_000) last.end = Math.max(last.end, span.end);
+          else merged.push({ start: span.start, end: span.end });
+        }
+        const progress = row.duration > 0 ? Math.min(1, row.maxTime / row.duration) : 0;
+        const finished = row.duration > 0 && row.maxTime >= row.duration - 1.5;
+        return {
+          id: row.videoId, title: row.title, author: row.author, durationSeconds: Math.round(row.duration),
+          viewedSeconds: Math.round(row.viewedSeconds), progress: Math.round(progress * 100) / 100, finished,
+          status: finished ? '已看完' : '正在看',
+          spans: merged.slice(0, 6).map(span => ({ from: clock(span.start), to: clock(span.end), label: clock(span.start) + '–' + clock(span.end) })),
+          lastAt: new Date(row.lastAt).toISOString(), lastAtMs: row.lastAt
+        };
+      }).sort((a, b) => b.lastAtMs - a.lastAtMs).slice(0, 12).map(({ lastAtMs, ...rest }) => rest);
+      const watchState = watchService?.state?.() || {};
+      const current = watchState.currentVideo?.id && watchState.phase !== 'waiting' && watchState.phase !== 'idle' ? watchState.currentVideo.id : watchService?.state?.().running && watchState.phase && !['waiting', 'idle'].includes(watchState.phase) ? watchState.currentVideo?.id : null;
+      return {
+        date: today,
+        videos: videos.map(v => ({ ...v, status: v.finished ? '已看完' : '正在看' })),
+        current: current && videos.some(v => v.id === String(current)) ? { id: String(current), status: '正在看' } : null,
+        note: '根据本地观看片段聚合：时间段按今天实际观看区间合并；秒数为累计观看秒数；进度按最远看到的位置计算。'
+      };
+    } catch (error) {
+      return { date: '', videos: [], error: String(error?.message || error).slice(0, 120) };
+    }
+  };
   const chatRecentSeenAt = new Map();
   let chatRecentSeeded = false;
   const usageSnapshot = () => { const watch=watchService?.state(),chat=chatService?.state(),pendingChat=chat?.contacts?.filter(item=>item.pending?.phase==='model').length||0; return {...usageLedger.state(),checkedAt:new Date().toISOString(),inProgress:{watch:watch?.pendingRequests||0,chat:pendingChat,total:(watch?.pendingRequests||0)+pendingChat},videoDaily:videoLimits?.state().daily||null}; };
@@ -239,6 +298,7 @@ export function createApiServer({ controller, config, personaMemory, watchServic
       if (url.pathname === '/api/interactions/state' && request.method === 'GET') return reply(response, 200, interactionSnapshot());
       if (url.pathname === '/api/interactions/configure' && request.method === 'POST') { await friendInteractions.configure(await readJson(request),{explicit:true}); return reply(response,200,interactionSnapshot()); }
       if (url.pathname === '/api/usage' && request.method === 'GET') return reply(response, 200, usageSnapshot());
+      if (url.pathname === '/api/watch/history' && request.method === 'GET') return reply(response, 200, watchHistorySnapshot());
       if (url.pathname === '/api/billing' && request.method === 'GET') return reply(response, 200, await billingService.state());
       if (url.pathname === '/api/diagnostics' && request.method === 'POST') { const body = await readJson(request); if (Object.keys(body).length) return reply(response, 400, { error: '自检不接收参数。' }); return reply(response, 200, await diagnostics.run()); }
       if (url.pathname === '/api/diagnostics/repair' && request.method === 'POST') return reply(response, 200, await diagnostics.repair(await readJson(request)));
