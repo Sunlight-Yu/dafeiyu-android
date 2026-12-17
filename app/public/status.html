@@ -154,11 +154,9 @@ async function refresh() {
     setPill($('presence'), ['online', 'replying', 'seeing', 'deferred'].includes(pstatus) ? 'on' : 'warn',
       pres.label || (pstatus === 'online' ? '在线' : pstatus));
     $('presence').title = pres.reason || '';
-    const chatSending = (C.contacts || []).some(c => c && c.pending && ['sending', 'outbound-wait', 'recovering'].includes(c.pending.phase));
-    const chatDeciding = (C.contacts || []).some(c => c && c.pending && ['reading', 'observing', 'model'].includes(c.pending.phase));
-    const chatReplying = chatSending || (pstatus === 'replying' && !chatDeciding);
-    const chatSeeingPhase = !chatReplying && (pstatus === 'seeing' || chatDeciding);
-    const chatSeeing = !chatReplying && chatSeeingPhase;
+    // 只信服务端 presence；服务没运行时，即使缓存里有 pending 快照也不显示正在回复。
+    const chatReplying = !!C.running && pstatus === 'replying';
+    const chatSeeing = !!C.running && pstatus === 'seeing';
     if (!W.running && !C.running && I.policy && I.policy.enabled === false) setPill($('presence'), 'warn', '已关闭');
 
     // 开关状态：开着→一键关闭；正在启动→按钮显示“正在启动…”；关着→一键启动
@@ -166,7 +164,6 @@ async function refresh() {
     const starting = !closedBySwitch && !W.running && !C.running && !chatReplying && !chatSeeing && (C.starting === true || pstatus === 'preparing');
     const uiStarting = wakeStarting || starting;
     if (uiStarting) setPill($('presence'), 'warn', '正在启动');
-    if (!uiStarting && chatSeeing && pstatus === 'replying') setPill($('presence'), 'on', '在线 · 我看到了');
     if (!togglePending) {
       const active = Boolean(W.running) || Boolean(C.running);
       const wbtn = $('wake'), sbtn = $('sleep');

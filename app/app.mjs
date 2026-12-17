@@ -1052,8 +1052,29 @@ export async function startApiServer({ port = Number(process.env.DOUYIN_API_PORT
   server.billingService?.start?.();
   void server.friendInteractions.start();
   if (process.env.FISH_AUTOSTART === '1') {
-    // 开机/引擎启动：只把服务拉起来；是否看视频、回私信按上次“开/关”状态恢复（点了“一键关闭”就保持关闭）
-    console.log('开机自启：服务已就绪（按上次开关状态恢复）');
+    // 开机/引擎启动：如果上次不是一键关闭（没有 fish-sleep.json），真正恢复看视频和回私信。
+    // 以前这里只打一行日志，导致引擎重启后 API 活着、服务却全停，App 只能显示“一键启动”。
+    const sleepFile = path.join(resolveRuntimePaths().stateDir, 'fish-sleep.json');
+    let wasClosed = false;
+    try { await fs.access(sleepFile); wasClosed = true; } catch {}
+    if (wasClosed) {
+      console.log('开机自启：上次已一键关闭，保持关闭');
+    } else {
+      console.log('开机自启：按上次运行状态自动启动服务');
+      void (async () => {
+        try {
+          const base = `http://127.0.0.1:${server.address()?.port ?? port}`;
+          const boot = await fetch(base + '/api/bootstrap');
+          if (!boot.ok) throw new Error('bootstrap ' + boot.status);
+          const { token } = await boot.json();
+          const res = await fetch(base + '/api/wake', { method: 'POST', headers: { 'x-session-token': token, 'content-type': 'application/json' }, body: '{}' });
+          const body = await res.json().catch(() => ({}));
+          console.log('开机自启：自动启动' + (res.ok ? '已触发' : '失败 ' + res.status) + (body.error ? '：' + body.error : ''));
+        } catch (error) {
+          console.log('开机自启：自动启动失败：' + String(error?.message || error).slice(0, 160));
+        }
+      })();
+    }
   }
   console.log(`大肥鱼 · 视频助手：http://127.0.0.1:${server.address().port}`);
   console.log(`模型：${config.model}；凭据：${config.apiKey ? '已在内存读取' : '未配置'}`);

@@ -526,21 +526,10 @@ public class MainActivity extends Activity {
         JSONObject policy = inter.optJSONObject("policy");
         boolean policyEnabled = policy == null || policy.optBoolean("enabled", true);
 
-        boolean phaseReplying = false, phaseSeeing = false;
-        JSONArray contacts = chat.optJSONArray("contacts");
-        if (contacts != null) {
-            for (int i = 0; i < contacts.length(); i++) {
-                JSONObject c = contacts.optJSONObject(i);
-                if (c == null) continue;
-                JSONObject p = c.optJSONObject("pending");
-                String ph = p != null ? p.optString("phase", "") : "";
-                if ("sending".equals(ph) || "outbound-wait".equals(ph) || "recovering".equals(ph)) phaseReplying = true;
-                if ("reading".equals(ph) || "observing".equals(ph) || "model".equals(ph)) phaseSeeing = true;
-            }
-        }
-        boolean chatReplying = phaseReplying || ("replying".equals(pstatus) && !phaseSeeing);
-        boolean awaiting = awaitingReply(chat);
-        boolean chatSeeing = !chatReplying && ("seeing".equals(pstatus) || phaseSeeing || awaiting);
+        // 只信服务端 presence，不再拿本地缓存的旧 pending 去显示“正在回复”。
+        // 否则服务已经停了，App 还可能抱着上一个快照显示“正在回复…”。
+        boolean chatReplying = chatRunning && "replying".equals(pstatus);
+        boolean chatSeeing = chatRunning && !chatReplying && "seeing".equals(pstatus);
         boolean chatOnline = chatRunning && "online".equals(pstatus);
         boolean closedBySwitch = !watchRunning && !chatRunning && !policyEnabled;
         boolean starting = wakeStarting || (!closedBySwitch && !watchRunning && !chatRunning && !chatReplying && !chatSeeing
@@ -552,7 +541,6 @@ public class MainActivity extends Activity {
         else if ("online".equals(pstatus) || "replying".equals(pstatus) || "seeing".equals(pstatus) || "deferred".equals(pstatus)) setPill(plabel, GREEN_BG, GREEN_TX);
         else if ("offline".equals(pstatus)) setPill(plabel, GREY_BG, GREY_TX);
         else setPill(plabel, AMBER_BG, AMBER_TX);
-        if (!starting && chatSeeing && "replying".equals(pstatus)) setPill("在线 · 我看到了", GREEN_BG, GREEN_TX);
 
         // 现在在干嘛
         String d, dsub = "";
@@ -583,7 +571,7 @@ public class MainActivity extends Activity {
                 if (!ct.isEmpty()) dsub = (dsub.isEmpty() ? "" : dsub + "\n") + "正在看：" + (ct.length() > 44 ? ct.substring(0, 44) + "…" : ct);
             }
         } else if (chatReplying) { d = "正在回复…"; dsub = "在线 · 正在回复"; }
-        else if (chatSeeing) { d = "看到主人消息了"; dsub = "在线 · 看到主人消息了"; }
+        else if (chatSeeing) { d = "主人给我发消息，我看到了"; dsub = "我在想什么时候回"; }
         else if (chatOnline) { d = "等主人发消息"; dsub = "等会儿再刷视频"; }
         else if (closedBySwitch) { d = "已关闭所有服务"; dsub = "点“一键启动”可以叫醒她"; }
         else if (chatRunning) { d = "在线待命"; dsub = preason; }
