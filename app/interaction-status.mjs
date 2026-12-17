@@ -75,15 +75,15 @@ export function interactionPresence({chat={},share={},watch={},modelReady=false,
     if (available.some(item=>!freshAt(item.lastCheckedAt,checkMaxAge+1))) return result('attention',false,'消息检查延迟','尚未及时完成许可会话检查，暂不能确认在线。');
 
     const sawRecent = contacts.some(item => item.sawIncomingAt && Number.isFinite(timeOf(item.sawIncomingAt)) && now - timeOf(item.sawIncomingAt) < 60_000);
-    const activeSeeing = contacts.some(item => ['reading', 'observing'].includes(item.pending?.phase));
-    const generating = contacts.some(item => ['model', 'sending', 'outbound-wait', 'recovering'].includes(item.pending?.phase));
+    const activeSeeing = contacts.some(item => ['reading', 'observing', 'model'].includes(item.pending?.phase));
+    const sending = contacts.some(item => ['sending', 'outbound-wait', 'recovering'].includes(item.pending?.phase));
     const deferred = contacts.find(item => item.pending?.phase === 'deferred' && typeof item.pending.thought === 'string' && item.pending.thought.trim());
-    if (deferred && !generating && !activeSeeing && !hasAutomatic && !pending.length) return result('deferred', true, '在线 · 等会儿再回', deferred.pending.thought.trim());
+    if (deferred && !sending && !activeSeeing && !pending.length) return result('deferred', true, '在线 · 等会儿再回', deferred.pending.thought.trim());
     const seeing = activeSeeing || sawRecent;
-    if (seeing && !generating && !hasAutomatic) return result('seeing', true, '在线 · 看到主人消息了', '已收到主人消息，正在查看。');
-    if (hasAutomatic || pending.length || countOf(chat.recovery?.recoverableCount)>0) return result('replying',true,'在线 · 正在回复','正在处理许可会话的消息。');
+    if (seeing && !sending) return result('seeing', true, '在线 · 我看到了', '主人给我发消息，我看到了；我还在想什么时候回。');
+    if (sending) return result('replying',true,'在线 · 正在回复','正在处理许可会话的消息。');
     if (sharingActive(share)) return result('sharing',true,'在线 · 分享中','正在向许可会话分享当前作品，好友新消息仍会继续检查。');
-    if (awaitingReplyByEvent) return result('replying',true,'在线 · 正在回复','刚收到主人消息，正在处理回复。');
+    if (awaitingReplyByEvent) return result('seeing',true,'在线 · 我看到了','主人给我发消息，我看到了；我还在想什么时候回。');
     return result('online',true,'在线 · 空闲','等主人发消息，等会儿再刷视频。');
   })();
   let overall = reply;

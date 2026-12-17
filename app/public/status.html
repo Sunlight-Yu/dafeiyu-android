@@ -154,8 +154,10 @@ async function refresh() {
     setPill($('presence'), ['online', 'replying', 'seeing', 'deferred'].includes(pstatus) ? 'on' : 'warn',
       pres.label || (pstatus === 'online' ? '在线' : pstatus));
     $('presence').title = pres.reason || '';
-    const chatReplying = pstatus === 'replying' || (C.contacts || []).some(c => c && c.pending && ['model', 'sending', 'outbound-wait', 'recovering'].includes(c.pending.phase));
-    const chatSeeingPhase = !chatReplying && (pstatus === 'seeing' || (C.contacts || []).some(c => c && c.pending && ['reading', 'observing'].includes(c.pending.phase)));
+    const chatSending = (C.contacts || []).some(c => c && c.pending && ['sending', 'outbound-wait', 'recovering'].includes(c.pending.phase));
+    const chatDeciding = (C.contacts || []).some(c => c && c.pending && ['reading', 'observing', 'model'].includes(c.pending.phase));
+    const chatReplying = chatSending || (pstatus === 'replying' && !chatDeciding);
+    const chatSeeingPhase = !chatReplying && (pstatus === 'seeing' || chatDeciding);
     const chatSeeing = !chatReplying && chatSeeingPhase;
     if (!W.running && !C.running && I.policy && I.policy.enabled === false) setPill($('presence'), 'warn', '已关闭');
 
@@ -164,6 +166,7 @@ async function refresh() {
     const starting = !closedBySwitch && !W.running && !C.running && !chatReplying && !chatSeeing && (C.starting === true || pstatus === 'preparing');
     const uiStarting = wakeStarting || starting;
     if (uiStarting) setPill($('presence'), 'warn', '正在启动');
+    if (!uiStarting && chatSeeing && pstatus === 'replying') setPill($('presence'), 'on', '在线 · 我看到了');
     if (!togglePending) {
       const active = Boolean(W.running) || Boolean(C.running);
       const wbtn = $('wake'), sbtn = $('sleep');
@@ -190,7 +193,8 @@ async function refresh() {
       doingSub = '正在准备所有服务';
     } else if (pstatus === 'deferred') {
       doing = '看到了，但现在还不想回，等会儿回';
-      doingSub = pres.reason || '';
+      const dp = W.phase || '';
+      doingSub = !W.running ? '我在发呆' : dp === 'waiting' ? '我在休息' : dp === 'idle' ? '我在发呆' : '先看会儿视频';
     } else if (watching && !chatReplying && !chatSeeing) {
       const phaseText = W.phase === 'model' ? '正在挑选下一条视频' : W.phase === 'sharing' ? '正在分享视频' : W.phase === 'comment-model' ? '正在想评论' : W.phase === 'preparing' ? '正在准备视频' : '正在刷视频';
       doing = '📺 ' + phaseText;
@@ -202,8 +206,8 @@ async function refresh() {
       doing = '💬 正在回复…';
       doingSub = '在线 · 正在回复';
     } else if (chatSeeing) {
-      doing = '👀 看到主人消息了';
-      doingSub = '在线 · 看到主人消息了';
+      doing = '主人给我发消息，我看到了';
+      doingSub = '我在想什么时候回';
     } else if (chatOnline) {
       doing = '💬 等主人发消息';
       doingSub = '等会儿再刷视频';

@@ -534,11 +534,11 @@ public class MainActivity extends Activity {
                 if (c == null) continue;
                 JSONObject p = c.optJSONObject("pending");
                 String ph = p != null ? p.optString("phase", "") : "";
-                if ("model".equals(ph) || "sending".equals(ph) || "outbound-wait".equals(ph) || "recovering".equals(ph)) phaseReplying = true;
-                if ("reading".equals(ph) || "observing".equals(ph)) phaseSeeing = true;
+                if ("sending".equals(ph) || "outbound-wait".equals(ph) || "recovering".equals(ph)) phaseReplying = true;
+                if ("reading".equals(ph) || "observing".equals(ph) || "model".equals(ph)) phaseSeeing = true;
             }
         }
-        boolean chatReplying = "replying".equals(pstatus) || phaseReplying;
+        boolean chatReplying = phaseReplying || ("replying".equals(pstatus) && !phaseSeeing);
         boolean awaiting = awaitingReply(chat);
         boolean chatSeeing = !chatReplying && ("seeing".equals(pstatus) || phaseSeeing || awaiting);
         boolean chatOnline = chatRunning && "online".equals(pstatus);
@@ -552,6 +552,7 @@ public class MainActivity extends Activity {
         else if ("online".equals(pstatus) || "replying".equals(pstatus) || "seeing".equals(pstatus) || "deferred".equals(pstatus)) setPill(plabel, GREEN_BG, GREEN_TX);
         else if ("offline".equals(pstatus)) setPill(plabel, GREY_BG, GREY_TX);
         else setPill(plabel, AMBER_BG, AMBER_TX);
+        if (!starting && chatSeeing && "replying".equals(pstatus)) setPill("在线 · 我看到了", GREEN_BG, GREEN_TX);
 
         // 现在在干嘛
         String d, dsub = "";
@@ -560,7 +561,10 @@ public class MainActivity extends Activity {
         if (starting) { d = "正在启动"; dsub = "正在准备所有服务"; }
         else if ("deferred".equals(pstatus)) {
             d = "看到了，但现在还不想回，等会儿回";
-            dsub = (preason == null ? "" : preason);
+            if (!watchRunning) dsub = "我在发呆";
+            else if ("waiting".equals(wphase)) dsub = "我在休息";
+            else if ("idle".equals(wphase)) dsub = "我在发呆";
+            else dsub = "先看会儿视频";
         } else if (watchBusy && !chatReplying && !chatSeeing) {
             String phaseText = "model".equals(wphase) ? "正在挑选下一条视频"
                 : "sharing".equals(wphase) ? "正在分享视频"

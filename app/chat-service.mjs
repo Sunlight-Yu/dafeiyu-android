@@ -616,9 +616,23 @@ export class ChatService {
         this.qualifyNativeBacklog(contact, old, snapshot, messages);
         const next={status:'ready',seen:messages.map(item=>item.id).slice(-2000),context:[],unanswered:structuredClone(old?.unanswered||[]),autoBacklog:structuredClone(old?.autoBacklog||null),startedAt:new Date().toISOString(),lastCheckedAt:new Date().toISOString()};
         const pending=old?.recoveryQueue||old?.pending;
+        // “等会儿回”是小鱼明确的决定：页面关闭/服务重启后仍保留，不进自动补答。
+        if (pending?.phase === 'deferred' && Array.isArray(pending.incoming) && pending.incoming.length) {
+          next.pending = structuredClone(pending);
+          this.log('reply.deferred.restored', { recipientId: contact.id, retryAt: pending.retryAt, messageIds: pending.incoming.map(item => item?.id).filter(Boolean) });
+        } else if (!pending?.incoming?.length) {
+          const deferredRecord = (next.unanswered || []).find(record => record?.phase === 'deferred' && Array.isArray(record.incoming) && record.incoming.length && !record.handledByUserAt && !record.autoHandled);
+          if (deferredRecord) {
+            next.unanswered = next.unanswered.filter(record => record !== deferredRecord);
+            next.pending = { phase: 'deferred', incoming: structuredClone(deferredRecord.incoming), at: deferredRecord.at || new Date().toISOString(), thought: typeof deferredRecord.thought === 'string' ? deferredRecord.thought : '', retryAt: typeof deferredRecord.retryAt === 'string' ? deferredRecord.retryAt : new Date().toISOString(), deferCount: Number.isFinite(deferredRecord.deferCount) ? deferredRecord.deferCount : 0, restartAllowed: true };
+            if (deferredRecord.recoveryEvidence) next.pending.recoveryEvidence = structuredClone(deferredRecord.recoveryEvidence);
+            this.log('reply.deferred.restored', { recipientId: contact.id, retryAt: next.pending.retryAt, messageIds: next.pending.incoming.map(item => item?.id).filter(Boolean), from: 'unanswered' });
+          }
+          if (!(next.unanswered || []).some(isOpenBacklogRecord)) next.autoBacklog = null;
+        }
         if(['inflight','delivery-uncertain'].includes(old?.status)&&!pending?.incoming?.length)archivePending(next,{...(pending||{}),phase:'delivery-uncertain',incoming:pending?.incoming||[],legacyUncertain:true},'原发送不明证据不完整，保留自动读回，不重发。');
         if (Array.isArray(old?.retry) && old.retry.length && !pending?.incoming?.length) archivePending(next, { phase: 'superseded', incoming: structuredClone(old.retry) }, '旧重答队列缺少完整恢复证据，仅留人工待答，不自动补发。');
-        if(pending?.incoming?.length&&pending.phase!=='handled-by-user'&&!pending.backlogAuthorization){
+        if(pending?.incoming?.length&&pending.phase!=='handled-by-user'&&pending.phase!=='deferred'&&!pending.backlogAuthorization){
           const restored=recoverableIncoming(pending,contact,messages,load(this.stopFile,null));
           if(restored){next.recoveryQueue=structuredClone(pending);this.log('recovery.queued',{recipientId:contact.id,messageIds:restored.map(item=>item.id),message:'维护中断前已核对且未开始发送的消息进入恢复队列，未修改旧消息水位。'});}
           else{archivePending(next,pending,'重启时缺少完整未发送与消息资格证据，或消息/会话已变化；仅留人工待答，不自动补发。');this.log('baseline.skipped_pending',{recipientId:contact.id,message:'未答消息保留在本机清单，不自动补发。'});}
@@ -669,7 +683,7 @@ export class ChatService {
     return this.state();
   }
 
-  autoRecords(mark) { return (mark.unanswered || []).filter(isOpenBacklogRecord); }
+  autoRecords(mark) { return (mark.unanswered || []).filter(record => isOpenBacklogRecord(record) && record?.phase !== 'deferred'); }
   qualifyNativeBacklog(contact, mark, snapshot, messages) {
     if (!mark || !hasStableConversationIdentity(contact) || !hasStableConversationIdentity(snapshot.contact) || !matchesAuthorizedContact(contact, snapshot.contact) || snapshot.conversation?.id !== contact.id) return;
     const stopRequest = load(this.stopFile, null);
@@ -901,7 +915,7 @@ export class ChatService {
         if(mark.status==='paused'){
           if(mark.identityReviewRequired&&Date.now()<(Date.parse(mark.autoBacklog?.nextRetryAt)||0))continue;
           if(mark.pending?.phase==='sending'||mark.pending?.recoveryEvidence?.beforeDispatch===false)continue;
-          if(mark.pending&&!mark.identityReviewRequired){archivePending(mark,mark.pending,'先前未完成的待答进入自动整理，继续接收可靠新消息。');delete mark.pending;}
+          if(mark.pending&&!mark.identityReviewRequired&&mark.pending.phase!=='deferred'){archivePending(mark,mark.pending,'先前未完成的待答进入自动整理，继续接收可靠新消息。');delete mark.pending;}
           mark.status='ready';mark.reason='';this.persist();
         }
         if(mark.status!=='ready')continue;
@@ -949,7 +963,15 @@ export class ChatService {
                 delete mark.replyGeneration;
                 this.persist();
               } else {
-                archivePending(mark, deferredPending, '等会儿再回的目标消息已离开可核实窗口，保留人工待答。');
+                deferredPending.deferredMissCount = (deferredPending.deferredMissCount || 0) + 1;
+                if (deferredPending.deferredMissCount <= 6) {
+                  deferredPending.retryAt = new Date(Date.now() + 20_000).toISOString();
+                  mark.pending = deferredPending;
+                  this.log('reply.deferred.missing', { recipientId: contact.id, attempt: deferredPending.deferredMissCount, retryAt: deferredPending.retryAt });
+                  this.persist();
+                  continue;
+                }
+                archivePending(mark, deferredPending, '等会儿再回的目标消息多次未出现在可核实窗口，保留人工待答。');
                 delete mark.pending; delete mark.replyGeneration; delete mark.deferCount;
                 this.persist();
                 continue;
