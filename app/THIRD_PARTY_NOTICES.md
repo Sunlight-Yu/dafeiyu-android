@@ -40,3 +40,11 @@
 桌面构建使用 Electron `44.0.0`、electron-builder `26.15.3`、esbuild `0.28.1`；后台使用 Node.js `24.17.0`、`playwright-core` `1.64.0-alpha-1790635538000` 和 `yaml` `2.9.0`。Node 完整许可、Playwright 的 Apache-2.0/NOTICE/ThirdPartyNotices 和 YAML 的 ISC 许可随后台实际运行包保留。React、KaTeX 字体、Markdown、Shiki 及其他前端组件以 `desktop/ui-api` 的锁文件和实际构建产物为准，各自版权与许可证随界面产物保存；Electron/Chromium 的通知由桌面分发层保留。
 
 上述依赖的许可不代替模型接口服务的条款，也不构成软件联调保证。可选音频仍使用前述三个社区项目的来源与 MIT；Python、FFmpeg、音频模型及个人密钥不随基础软件提供。构建与验收范围见 [desktop/README.md](desktop/README.md)。
+
+
+## 听音乐插件
+
+- [shazamio](https://github.com/shazamio/ShazamIO) 0.9.0（MIT）：通过 Shazam 的非官方接口用音频指纹识别歌曲；运行时只读取临时 WAV，不保存音频。第三方服务的可用性和条款不由本项目保证。
+- [NumPy](https://numpy.org/)（BSD-3-Clause）：本地计算粗略节奏、音量、频谱明暗等声学特征。
+- [LRCLIB](https://lrclib.net/)：按歌名/歌手查询歌词片段；不是随仓库分发的代码。
+- Shazam 的识曲能力不保证能识别所有原声、纯音乐或带人声的 BGM；识别不到时状态与模型只能如实说未识别。
