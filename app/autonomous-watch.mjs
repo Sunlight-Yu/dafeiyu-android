@@ -106,6 +106,7 @@ export class AutonomousWatch {
     this.optionsService = new WatchOptions({ stateDir });
     this.usageLedger = new UsageLedger({ stateDir, now });
     this.agent = agent || new ApiAgent({ controller, config, personaMemory, fetchImpl });
+    this.musicCache = new Map();
     Object.assign(this, { commentService, reportService });
     this.agent.usageLedger = this.usageLedger; this.agent.source = source;
     this.commentAgent = commentAgent || new PublicCommentAgent({ config, fetchImpl });
@@ -165,7 +166,7 @@ export class AutonomousWatch {
     const request = read(this.files.stop, null), stopping = worker?.alive && request?.runId === worker.runId;
     const savedRunMatches = savedMatches && worker?.alive && Number.isFinite(worker.heartbeatAt) && this.now() - worker.heartbeatAt >= 0 && this.now() - worker.heartbeatAt < 5000;
     const ownRun = this.running && worker?.owned && worker.sessionId === this.sessionId && worker.source === this.source;
-    return redact({ protocol: 'autonomous-watch-v1', running: Boolean(worker?.alive), owned: Boolean(worker?.owned), worker, status: stopping ? 'stopping' : worker?.alive ? 'running' : ['running', 'stopping'].includes(selectedSaved.status) ? 'stopped' : selectedSaved.status || 'stopped', sessionId, counts: { ...counts, maxRequests:null, dailyRequests: time.daily?.requests ?? budget.days[day(this.now())] ?? 0, dailyLimit: time.policy.dailyRequests ?? null }, phase: ownRun ? this.phase || 'waiting' : savedRunMatches ? selectedSaved.phase || 'waiting' : 'idle', pendingRequests: ownRun ? this.pendingRequests || 0 : savedRunMatches && selectedSaved.pendingRequests === 1 ? 1 : 0, shareProgress: ownRun ? this.shareProgress || null : savedRunMatches ? readShareProgress(selectedSaved.shareProgress) : null, options: this.optionsService.state().policy, lastDecision: selectedSaved.lastDecision || null, usage: selectedSaved.usage || null, currentVideo: selectedSaved.currentVideo || null, lastError: selectedSaved.lastError || '', lastSwitchDiagnostic: readSwitchDiagnostic(selectedSaved.lastSwitchDiagnostic), remainingSeconds: time.allowed && time.session?.id === sessionId ? time.remainingSeconds : 0 }, [this.config.apiKey]);
+    return redact({ protocol: 'autonomous-watch-v1', running: Boolean(worker?.alive), owned: Boolean(worker?.owned), worker, status: stopping ? 'stopping' : worker?.alive ? 'running' : ['running', 'stopping'].includes(selectedSaved.status) ? 'stopped' : selectedSaved.status || 'stopped', sessionId, counts: { ...counts, maxRequests:null, dailyRequests: time.daily?.requests ?? budget.days[day(this.now())] ?? 0, dailyLimit: time.policy.dailyRequests ?? null }, phase: ownRun ? this.phase || 'waiting' : savedRunMatches ? selectedSaved.phase || 'waiting' : 'idle', pendingRequests: ownRun ? this.pendingRequests || 0 : savedRunMatches && selectedSaved.pendingRequests === 1 ? 1 : 0, shareProgress: ownRun ? this.shareProgress || null : savedRunMatches ? readShareProgress(selectedSaved.shareProgress) : null, options: this.optionsService.state().policy, lastDecision: selectedSaved.lastDecision || null, usage: selectedSaved.usage || null, currentVideo: selectedSaved.currentVideo || null, currentMusic: selectedSaved.currentMusic || null, lastError: selectedSaved.lastError || '', lastSwitchDiagnostic: readSwitchDiagnostic(selectedSaved.lastSwitchDiagnostic), remainingSeconds: time.allowed && time.session?.id === sessionId ? time.remainingSeconds : 0 }, [this.config.apiKey]);
   }
   save(value) {
     const merged = redact({ ...read(this.files.state, {}), ...value, source: this.source, sessionId: this.sessionId, runId: this.runId, updatedAt: new Date(this.now()).toISOString() }, [this.config.apiKey]);
@@ -481,6 +482,25 @@ export class AutonomousWatch {
         this.liveSkipStreak = 0;
         const title = String(observedState.video?.title || '');
         if (options.exclude.some(word => title.toLocaleLowerCase().includes(word.toLocaleLowerCase()))) { current = await this.execute('douyin_next'); continue; }
+        let music = null;
+        try {
+          const videoId = observedState.video?.id;
+          if (videoId) {
+            if (this.musicCache.has(videoId)) music = this.musicCache.get(videoId);
+            else {
+              this.phase='listening'; this.save({ phase: this.phase, pendingRequests: 0 });
+              try { music = await this.execute('douyin_music', { seconds: 8 }); }
+              catch (error) { this.onEvent({ type: 'watch.music-error', reasonCode: 'MUSIC_LISTEN_FAILED', message: String(error?.message || error).slice(0, 160) }); }
+              finally { this.phase='observing'; this.save({ phase: this.phase, pendingRequests: 0 }); }
+              if (music && music.status !== 'disabled') this.musicCache.set(videoId, music);
+            }
+            if (music) {
+              observation = { ...observation, music };
+              this.save({ currentMusic: { videoId, title: music.title || '', artist: music.artist || '', genre: music.genre || '', recognized: music.recognized === true, source: music.source || '', audioAvailable: music.audioAvailable === true, pageMusic: music.pageMusic?.title || '', roughVibe: music.features?.roughVibe || '' } });
+              this.onEvent(redact({ type: 'watch.music', videoId, recognized: music.recognized === true, title: music.title || '', artist: music.artist || '', source: music.source || '', pageMusic: music.pageMusic?.title || '', audioAvailable: music.audioAvailable === true }, [this.config.apiKey]));
+            } else this.save({ currentMusic: null });
+          }
+        } catch (error) { this.onEvent({ type: 'watch.music-error', reasonCode: 'MUSIC_OBSERVATION_FAILED', message: String(error?.message || error).slice(0, 160) }); }
         const evidenceId = observation.personaEvidenceId || observation.state?.personaEvidenceId || this.personaMemory.recordObservation(observation, { source: this.source, kind: 'visual' }).evidenceId;
         let viewing = observation.viewing;
         if (viewing) {

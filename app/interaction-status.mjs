@@ -28,7 +28,7 @@ export function interactionPresence({chat={},share={},watch={},modelReady=false,
   const progress=watch.shareProgress;
   const sharing=watchPhase==='sharing'&&progress?.status==='sharing'&&['total','currentIndex','completed','confirmed','notSent','skipped'].every(key=>Number.isSafeInteger(progress[key])&&progress[key]>=0)&&progress.total>0&&progress.currentIndex<=progress.total&&progress.completed<=progress.currentIndex&&progress.confirmed+progress.notSent+progress.skipped<=progress.completed;
   const watchInfo = { active:watchActive, phase:watchPhase,
-    label:watchBusy ? (sharing?`正在分享 ${progress.currentIndex}/${progress.total}`:watchPhase==='model'?'正在挑选视频':'正在观看') : (watchActive ? '等会儿再刷视频' : '未在观看'),
+    label:watchBusy ? (sharing?`正在分享 ${progress.currentIndex}/${progress.total}`:watchPhase==='model'?'正在挑选视频':watchPhase==='listening'?'正在听音乐':'正在观看') : (watchActive ? '等会儿再刷视频' : '未在观看'),
     reason:watchActive ? (sharing?`本批已处理 ${progress.completed}/${progress.total}，确认送达 ${progress.confirmed}，未发送 ${progress.notSent}，跳过 ${progress.skipped}。`:watchPhase==='model'?'自主观看正在挑选下一条视频。':'自主观看正在运行。') : '自主观看未运行或心跳已失效。' };
   const shareReviewCount = Array.isArray(share.needsReview) ? share.needsReview.length : 0;
   const shareNeedsReview = share.paused === true || share.recoveryRequired === true || shareReviewCount > 0;
@@ -87,7 +87,7 @@ export function interactionPresence({chat={},share={},watch={},modelReady=false,
     return result('online',true,'在线 · 空闲','等主人发消息，等会儿再刷视频。');
   })();
   let overall = reply;
-  if (watchBusy && reply.status==='online') overall={...reply,status:'watching',label:watchPhase==='model'?'在线 · 挑选视频':'在线 · 看视频中',reason:'许可好友发来新消息时优先回复。'};
+  if (watchBusy && reply.status==='online') overall={...reply,status:'watching',label:watchPhase==='model'?'在线 · 挑选视频':watchPhase==='listening'?'在线 · 听音乐':'在线 · 看视频中',reason:'许可好友发来新消息时优先回复。'};
   else if (watchBusy && reply.online!==true) overall={...reply,status:reply.status==='offline'?'watching':reply.status,label:watchInfo.label+' · '+reply.label};
   return {...overall,watch:watchInfo,reply,review};
 }

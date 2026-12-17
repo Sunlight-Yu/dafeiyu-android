@@ -554,7 +554,8 @@ public class MainActivity extends Activity {
             else if ("idle".equals(wphase)) dsub = "我在发呆";
             else dsub = "先看会儿视频";
         } else if (watchBusy && !chatReplying && !chatSeeing) {
-            String phaseText = "model".equals(wphase) ? "正在挑选下一条视频"
+            String phaseText = "listening".equals(wphase) ? "正在听音乐"
+                : "model".equals(wphase) ? "正在挑选下一条视频"
                 : "sharing".equals(wphase) ? "正在分享视频"
                 : "comment-model".equals(wphase) ? "正在想评论"
                 : "preparing".equals(wphase) ? "正在准备视频"
@@ -569,6 +570,14 @@ public class MainActivity extends Activity {
             if (cv != null) {
                 String ct = cv.optString("title", "");
                 if (!ct.isEmpty()) dsub = (dsub.isEmpty() ? "" : dsub + "\n") + "正在看：" + (ct.length() > 44 ? ct.substring(0, 44) + "…" : ct);
+            }
+            JSONObject cm = watch.optJSONObject("currentMusic");
+            if (cm != null) {
+                String mt = cm.optString("title", ""), ma = cm.optString("artist", "");
+                if (!mt.isEmpty()) {
+                    String shown = ma.isEmpty() ? mt : mt + " — " + ma;
+                    dsub = (dsub.isEmpty() ? "" : dsub + "\n") + (cm.optBoolean("recognized", false) ? "配乐：" : "配乐（未认出歌名）：") + (shown.length() > 60 ? shown.substring(0, 60) + "…" : shown);
+                }
             }
         } else if (chatReplying) { d = "正在回复…"; dsub = "在线 · 正在回复"; }
         else if (chatSeeing) { d = "主人给我发消息，我看到了"; dsub = "我在想什么时候回"; }

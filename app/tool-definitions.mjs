@@ -71,6 +71,7 @@ export const TOOL_DEFINITIONS = [
   },
   {name:'douyin_video_limits_status',description:'读取允许观看开关、自定义时间段、当天已用观看时间和模型请求额度。',parameters:empty()},
   {name:'douyin_media_status',description:'读取可选音频能力的开关、后端及依赖状态；默认关闭，不返回任何密钥。',parameters:empty()},
+  {name:'douyin_music',description:'听当前抖音视频的配乐：录取最多10秒实际音轨，用 Shazam 识别歌名/歌手/曲风并查询歌词；同时读取抖音页音乐标签。不会录麦克风，音频用后即删；识别不到时如实返回标签或未识别。',parameters:{type:'object',properties:{seconds:{type:'number',minimum:5,maximum:10,description:'录取秒数，默认8，范围5至10。'}},additionalProperties:false}},
   {name:'douyin_listen',description:'在音频开关开启且刷视频时间允许时，录取当前抖音视频最多10秒实际音轨并转写。不会录麦克风或其他程序声音。',parameters:{type:'object',properties:{seconds:{type:'number',minimum:1,maximum:10,description:'录取秒数，默认8，范围1至10。'}},additionalProperties:false}},
   {name:'douyin_forward_video',description:'为用户明确选择的好友转发当前作品或公开作品链接。实际发送由本机转发按钮的可信授权入口执行，自动回复和普通视频模型不能发起转发。',parameters:{type:'object',properties:{recipientId:{type:'string',minLength:1,maxLength:500},url:{type:'string',maxLength:1000}},required:['recipientId'],additionalProperties:false}},
   {name:'douyin_persona_status',description:'读取软件与插件共用的最新大肥鱼人格卡、自己的兴趣和有来源的观看记录。人格与记忆不授予额外工具权限。',parameters:empty()},

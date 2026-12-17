@@ -63,7 +63,7 @@ export function verifySharedVideoFrameProof(value, videoId) {
     return true;
   } catch { return false; }
 }
-const VIDEO_ACTIONS=new Set(['douyin_open','douyin_search','douyin_open_video','douyin_next','douyin_previous','douyin_observe','douyin_screenshot','douyin_video_zoom','douyin_play','douyin_listen']);
+const VIDEO_ACTIONS=new Set(['douyin_open','douyin_search','douyin_open_video','douyin_next','douyin_previous','douyin_observe','douyin_screenshot','douyin_video_zoom','douyin_play','douyin_listen','douyin_music']);
 const processAlive=pid=>{if(!Number.isSafeInteger(pid)||pid<1)throw new Error('共享视频操作锁无效。');try{process.kill(pid,0);return true;}catch(error){return error.code==='EPERM';}};
 const optionalRecord=file=>{try{return JSON.parse(readFileSync(file,'utf8'));}catch(error){if(error.code==='ENOENT')return null;throw new Error('共享视频操作记录无法读取，未操作视频。');}};
 async function watchControl(directory,action,signal) {
@@ -536,6 +536,7 @@ export class BrowserController {
   }
   limits() { return this.videoLimits ??= new VideoLimits(); }
   getMediaAdapter() { return this.mediaPromise??=import('./media/index.mjs?v=10').then(({MediaAdapter})=>new MediaAdapter()); }
+  getMusicListener() { return this.musicPromise??=import('./music/index.mjs?v=1').then(({MusicListener})=>new MusicListener({stateDir:resolveRuntimePaths().stateDir})); }
   getForwarder() { return this.forwarderPromise??=import('./video-forward.mjs?v=10').then(({VideoForwarder})=>new VideoForwarder({videoLimits:this.limits(),source:this.source==='dsh'?'dsh':'api'})); }
   watchVideoLimits() {
     if (!this.limitsEnabled || this.cancelLimitsWatch) return;
@@ -816,7 +817,7 @@ export class BrowserController {
       try {
       aborted(signal);
       if(this.source==='dsh'&&!autonomousRunId&&VIDEO_ACTIONS.has(name)) releaseNativeLease=await acquireNativeVideoLease(this.limits().stateDir,signal);
-      if (this.limitsEnabled && ['douyin_open','douyin_search','douyin_open_video','douyin_next','douyin_previous','douyin_observe','douyin_screenshot','douyin_video_zoom','douyin_play','douyin_listen','douyin_pause'].includes(name)) {
+      if (this.limitsEnabled && ['douyin_open','douyin_search','douyin_open_video','douyin_next','douyin_previous','douyin_observe','douyin_screenshot','douyin_video_zoom','douyin_play','douyin_listen','douyin_music','douyin_pause'].includes(name)) {
         let owner;
         try { owner=JSON.parse(readFileSync(path.join(this.limits().stateDir,'watch-loop.lock'),'utf8')); }
         catch(error) { if(error.code!=='ENOENT' && name!=='douyin_pause') throw new Error('自主观看锁无法核对，未操作视频。'); }
@@ -924,6 +925,7 @@ export class BrowserController {
           return{state,...this.storyboardFrames.zoom(args)};
         }
         if(name==='douyin_listen') return await this.listen(args.seconds??8,signal);
+        if(name==='douyin_music') return await this.listenMusic(args.seconds??8,signal);
         aborted(signal);
         return this.state();
       } finally { signal?.removeEventListener('abort',onAbort); release(); }
@@ -1455,6 +1457,85 @@ export class BrowserController {
     if(after.loginRequired||after.verificationRequired||after.privateChatVisible||after.unsupportedPage||after.video?.id!==before.video.id) throw new Error('录音期间页面或作品身份改变，音轨已丢弃。');
     return {...result,videoId:before.video.id,beforeTime:before.video.time,afterTime:after.video.time,seconds,state:after};
   }
+  async readPageMusic(videoId) {
+    if (!this.page || this.page.isClosed()) return null;
+    const id = String(videoId || '');
+    if (!/^\d{10,30}$/.test(id)) return null;
+    try {
+      const found = await this.page.evaluate((videoId) => {
+        const scripts = [...document.querySelectorAll('script')].map(node => node.textContent || '').join('\n');
+        const parseAt = (keyAt) => {
+          const start = scripts.indexOf('{', keyAt);
+          if (start < 0) return null;
+          let depth = 0, inString = false, escape = false;
+          for (let index = start; index < scripts.length; index++) {
+            const ch = scripts[index];
+            if (inString) { if (escape) escape = false; else if (ch === '\\') escape = true; else if (ch === '"') inString = false; }
+            else if (ch === '"') inString = true;
+            else if (ch === '{') depth++;
+            else if (ch === '}') { depth--; if (depth === 0) { try { return JSON.parse(scripts.slice(start, index + 1)); } catch { return null; } } }
+          }
+          return null;
+        };
+        const anchor = scripts.indexOf('"awemeId":"' + videoId + '"');
+        let music = null;
+        let at = scripts.indexOf('"music":{', anchor >= 0 ? anchor : 0);
+        if (at >= 0) music = parseAt(at);
+        if (!music && anchor >= 0) { at = scripts.indexOf('"music":{'); if (at >= 0) music = parseAt(at); }
+        if (!music) {
+          const positions = [];
+          for (let at2 = scripts.indexOf('"music":{'); at2 >= 0 && positions.length < 4; at2 = scripts.indexOf('"music":{', at2 + 9)) positions.push(at2);
+          if (positions.length === 1) music = parseAt(positions[0]);
+        }
+        if (!music || typeof music !== 'object') return null;
+        const clean = (value, max) => String(value ?? '').replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, '').trim().slice(0, max);
+        const title = clean(music.title, 160), author = clean(music.author, 160);
+        if (!title && !author) return null;
+        return { id: clean(music.id, 80) || null, title, author, originalOrUnnamed: !title || /创作的原声|原声/.test(title) };
+      }, id);
+      return found || null;
+    } catch { return null; }
+  }
+
+  async listenMusic(seconds = 8, signal) {
+    const music = await this.getMusicListener();
+    const settings = await music.settings();
+    if (!settings.enabled) return { ok: true, status: 'disabled', musicAvailable: false, audioAvailable: false, note: '听音乐插件已关闭，未录音。' };
+    const before = await this.state({ record: false });
+    const videoId = before?.video?.id;
+    if (!videoId) return { ok: false, status: 'no-video', musicAvailable: false, note: '当前没有可听音乐的公开视频。' };
+    const duration = Math.min(10, Math.max(5, Number(seconds) || 8));
+    const pageMusic = await this.readPageMusic(videoId);
+    let captured;
+    try { captured = await this.captureAudio(duration, signal); }
+    catch (error) {
+      return { ok: true, status: 'audio-unavailable', audioAvailable: false, musicAvailable: Boolean(pageMusic?.title || pageMusic?.author), videoId, pageMusic, error: '当前视频音轨暂时无法录取，未用其他声音代替。', note: '抖音页音乐标签可读；未听到实际音轨。' };
+    }
+    const directory = resolveRuntimePaths().mediaCaptureDir;
+    mkdirSync(directory, { recursive: true });
+    const target = path.join(directory, `music-${randomUUID()}.webm`);
+    writeFileSync(target, Buffer.from(captured.data, 'base64'));
+    let recognized;
+    try { recognized = await music.analyzeFile(target, { signal, durationSeconds: duration }); }
+    finally { try { unlinkSync(target); } catch {} }
+    if (!recognized?.ok) {
+      const label = pageMusic?.title || '';
+      return {
+        ok: true, status: recognized?.status || 'not-recognized', audioAvailable: true, musicAvailable: Boolean(label), videoId,
+        title: label, artist: pageMusic?.author || '', genre: '', lyrics: null, features: recognized?.features || null, pageMusic,
+        source: label ? '抖音音乐标签' : '未识别', recognized: false,
+        note: '实际音轨已听到，但没有认出已知歌曲；上面是抖音页的音乐标签。不要编造歌名、歌词或情绪。'
+      };
+    }
+    return {
+      ok: true, status: 'recognized', audioAvailable: true, musicAvailable: true, videoId,
+      title: recognized.title, artist: recognized.artist, genre: recognized.genre || '', album: recognized.album || '', features: recognized.features || null,
+      released: recognized.released || '', lyrics: recognized.lyrics || null, pageMusic,
+      source: 'Shazam 实际音轨识别 + LRCLIB 歌词', recognized: true,
+      note: '歌名/歌手来自对实际音轨的识别；歌词来自歌词库；情绪要由你自己从歌名、歌词和曲风里感受，不要声称这是情绪识别模型的结果。'
+    };
+  }
+
   async listen(seconds,signal) {
     const media=await this.getMediaAdapter(),settings=await media.settings();
     if(!settings.enabled) return {ok:true,audioAvailable:false,note:'音频能力默认关闭，请由用户在本机控制台选择开启。'};

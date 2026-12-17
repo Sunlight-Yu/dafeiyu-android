@@ -10,3 +10,6 @@ self-page.png
 build/
 out/
 gen/
+
+app/music/.venv/
+app/music/__pycache__/

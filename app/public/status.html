@@ -193,12 +193,17 @@ async function refresh() {
       const dp = W.phase || '';
       doingSub = !W.running ? '我在发呆' : dp === 'waiting' ? '我在休息' : dp === 'idle' ? '我在发呆' : '先看会儿视频';
     } else if (watching && !chatReplying && !chatSeeing) {
-      const phaseText = W.phase === 'model' ? '正在挑选下一条视频' : W.phase === 'sharing' ? '正在分享视频' : W.phase === 'comment-model' ? '正在想评论' : W.phase === 'preparing' ? '正在准备视频' : '正在刷视频';
+      const phaseText = W.phase === 'listening' ? '正在听音乐' : W.phase === 'model' ? '正在挑选下一条视频' : W.phase === 'sharing' ? '正在分享视频' : W.phase === 'comment-model' ? '正在想评论' : W.phase === 'preparing' ? '正在准备视频' : '正在刷视频';
       doing = '📺 ' + phaseText;
       const d = W.lastDecision || {};
       doingSub = (d.action ? '刚判断：' + d.action + ' — ' : '') + (d.reason || '');
       const cv = W.currentVideo || {};
       if (cv.title) doingSub = (doingSub ? doingSub + ' · ' : '') + '正在看：' + String(cv.title).slice(0, 60);
+      if (W.currentMusic && W.currentMusic.title) {
+        const cm = W.currentMusic;
+        const shown = cm.artist ? `${cm.title} — ${cm.artist}` : String(cm.title);
+        doingSub += (doingSub ? ' · ' : '') + (cm.recognized ? '配乐：' : '配乐（未认出歌名）：') + shown.slice(0, 70);
+      }
     } else if (chatReplying) {
       doing = '💬 正在回复…';
       doingSub = '在线 · 正在回复';

@@ -458,6 +458,22 @@ export function createApiServer({ controller, config, personaMemory, watchServic
         }
         return reply(response, 404, { error: '音频接口不存在。' });
       }
+      if (url.pathname.startsWith('/api/music/')) {
+        const listener = await controller.getMusicListener();
+        if (request.method === 'GET' && url.pathname === '/api/music/state') return reply(response, 200, await listener.status());
+        if (request.method === 'POST' && url.pathname === '/api/music/configure') {
+          const body = await readJson(request);
+          if (!body || typeof body !== 'object' || Array.isArray(body) || Object.keys(body).some(key => key !== 'enabled') || typeof body.enabled !== 'boolean') return reply(response, 400, { error: '听音乐设置只接受 enabled 布尔值。' });
+          return reply(response, 200, await listener.configure(body));
+        }
+        if (request.method === 'POST' && url.pathname === '/api/music/listen') {
+          const body = await readJson(request);
+          if (!body || typeof body !== 'object' || Array.isArray(body) || Object.keys(body).some(key => !['seconds'].includes(key)) || (body.seconds !== undefined && (!Number.isInteger(body.seconds) || body.seconds < 5 || body.seconds > 10))) return reply(response, 400, { error: '听音乐秒数须为 5 至 10 的整数。' });
+          const result = await controller.execute('douyin_music', { seconds: body.seconds ?? 8 }, { signal: AbortSignal.timeout(120_000) });
+          return reply(response, 200, result);
+        }
+        return reply(response, 404, { error: '听音乐接口不存在。' });
+      }
       if (url.pathname.startsWith('/api/forward')) {
         if (!chatService || !videoLimits) return reply(response, 503, { error: '转发需要已核对的私信许可名单及视频时间模块。' });
         if (request.method === 'GET' && url.pathname === '/api/forward/contacts') {
@@ -758,7 +774,7 @@ export async function startApiServer({ port = Number(process.env.DOUYIN_API_PORT
       const phase = typeof state.phase === 'string' ? state.phase : 'idle';
       const running = state.running === true;
       const resting = running && phase === 'waiting';
-      const watching = running && ['preparing', 'observing', 'watching', 'model', 'sharing', 'comment-model'].includes(phase);
+      const watching = running && ['preparing', 'observing', 'listening', 'watching', 'model', 'sharing', 'comment-model'].includes(phase);
       const remaining = Number.isFinite(state.remainingSeconds) ? Math.max(0, Math.round(state.remainingSeconds)) : null;
       return { resting, watching, phase, remainingSeconds: remaining };
     } catch { return undefined; }

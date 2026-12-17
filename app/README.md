@@ -23,6 +23,7 @@
 | 画面理解 | 开头 6 格采样决定看不看；决定看之后整条按秒抽帧，拼成最多 3 张故事板（末尾不足 6 格不拼） | 随观看自动 |
 | 弹幕与转写 | 抓当前作品的弹幕，按时间标注取高赞几条；对白按 10 秒切段转写，合并成带时间轴的整条文本 | 随观看自动 |
 | 音频理解 | 本地 Whisper 转写对白，可选 MiMo 或 MiniMax 云端 | 关闭 |
+| 听音乐 | 每条视频读抖音音乐标签 + 录最多 8 秒实际音轨，Shazam 认歌名/歌手/曲风，LRCLIB 查歌词片段，再算粗略节奏/音量/明暗；默认开启，可用 `/api/music/configure` 关闭 | 随观看自动 |
 | 磁盘清理 | 每轮开场删掉两天前的故事板和采样图，只清图片，不动观看记录 | 每天自动 |
 
 发送结果不确定时一律暂停，不会自动重发。
@@ -91,7 +92,7 @@ $dshInstallDirectory = 'C:\Apps\DSH Desktop' # 替换为正在使用的 DSH 安�
 | 位置 | 内容 |
 | --- | --- |
 | `dsh-plugin.mjs`、`client.js`、`cordis.bundle.yml` | 原生插件入口、设置页前端、标准 bundle 声明 |
-| `tool-definitions.mjs` | 32 项工具目录，插件和软件共用 |
+| `tool-definitions.mjs` | 33 项工具目录，插件和软件共用 |
 | `native-*.mjs` | 设置页后端、模型路由、人格注入、问候与观看决策 |
 | `core.mjs`、`browser-*.mjs` | 专用 Edge 的控制、采样、限时 |
 | `video-limits.mjs`、`task-limits.mjs`、`watch-mode.mjs` | 时段与轮次、任务预算、静默 |
