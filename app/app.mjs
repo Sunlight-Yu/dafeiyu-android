@@ -10,6 +10,7 @@ import { fileURLToPath } from 'node:url';
 import { ApiAgent, DEFAULT_LIMITS, loadApiConfig, normalizeApiConfig, publicApiConfig, redact } from './api-agent.mjs';
 import { VideoLimits } from './video-limits.mjs';
 import { resolveRuntimePaths } from './runtime-paths.mjs';
+import { cleanupStaleWorkerLocks } from './worker-locks.mjs';
 import { AutonomousWatch } from './autonomous-watch.mjs';
 import { AutonomousShare } from './autonomous-share.mjs';
 import { TaskLimits } from './task-limits.mjs';
@@ -345,6 +346,8 @@ export function createApiServer({ controller, config, personaMemory, watchServic
         const body = await readJson(request);
         if (Object.keys(body).length) return reply(response, 400, { error: '一键启动不接受参数。' });
         const result = { ok: true, steps: [] };
+        // 旧进程被强杀时 worker 锁可能留下；先清掉心跳早已停止的锁，避免一键关闭被陈旧 worker 卡住。
+        try { const cleared = cleanupStaleWorkerLocks(stateDir); if (cleared.length) { console.log('已清理陈旧 worker 锁：' + cleared.join(', ')); result.steps.push('清理陈旧运行锁'); } } catch {}
         try {
           const sleepFile = path.join(stateDir, 'fish-sleep.json');
           let prev = null;
@@ -365,6 +368,8 @@ export function createApiServer({ controller, config, personaMemory, watchServic
         const body = await readJson(request);
         if (Object.keys(body).length) return reply(response, 400, { error: '一键关闭不接受参数。' });
         const result = { ok: true, steps: [] };
+        // 旧进程被强杀时 worker 锁可能留下；先清掉心跳早已停止的锁，避免一键关闭被陈旧 worker 卡住。
+        try { const cleared = cleanupStaleWorkerLocks(stateDir); if (cleared.length) { console.log('已清理陈旧 worker 锁：' + cleared.join(', ')); result.steps.push('清理陈旧运行锁'); } } catch {}
         try {
           const sleepFile = path.join(stateDir, 'fish-sleep.json');
           const prev = {
@@ -719,6 +724,7 @@ export function stopApiServer(server) {
 }
 
 export async function startApiServer({ port = Number(process.env.DOUYIN_API_PORT || 3218), config = loadApiConfig(), controller, chatService, videoLimits = new VideoLimits(), mediaAdapter, personaMemory, watchService, shareService, sparkService, commentService, reportService, modeService, taskLimits, htmlFile, staticRoot } = {}) {
+  const workerStateDir = videoLimits?.stateDir ?? resolveRuntimePaths().stateDir;
   if (!Number.isInteger(port) || (port !== 0 && port < 1024) || port > 65535) throw new Error('端口须为 0，或 1024 至 65535 的整数。');
   if (!controller) {
     const { BrowserController } = await import('./core.mjs');
@@ -1030,6 +1036,7 @@ export async function startApiServer({ port = Number(process.env.DOUYIN_API_PORT
     await server.stop().catch(() => {});
     throw error;
   }
+  try { const cleared = cleanupStaleWorkerLocks(workerStateDir); if (cleared.length) console.log('启动时清理陈旧 worker 锁：' + cleared.join(', ')); } catch {}
   server.watchSchedule.start();
   server.billingService?.start?.();
   void server.friendInteractions.start();
