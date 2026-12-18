@@ -14,7 +14,7 @@ import { UsageLedger } from './usage-ledger.mjs';
 import { BEHAVIOR_THRESHOLDS } from './persona-memory.mjs';
 
 export const WATCH_LIMITS = Object.freeze({ sampleSeconds: 3 });
-// 刷视频节奏：两条之间随机休息 60~120 秒；每次启动（一轮）最多刷 64 条（按模型请求/额度计数）。
+// 刷视频节奏：换视频后随机休息 60~120 秒，同一视频继续看不休息；每次启动（一轮）最多刷 64 条（按模型请求/额度计数）。
 export const WATCH_PACING = Object.freeze({ minSeconds: 60, maxSeconds: 120, maxPerRun: 64 });
 
 // 记录每次观看决策的标签，供状态看板/原生 App 统计“今日关键词 / 最爱看的标签”。
@@ -591,10 +591,13 @@ export class AutonomousWatch {
         if (learned && decision.topics.length) this.personaMemory.updateAgentInterests({ evidenceId, topics: decision.topics, reflection: decision.reflection }, { source: this.source });
         if (['share', 'comment'].includes(decision.action)) current = await this.execute('douyin_status');
         if ((this.runRequests || 0) >= WATCH_PACING.maxPerRun) { this.onEvent({ type: 'watch.pacing-limit', message: `本次最多刷 ${WATCH_PACING.maxPerRun} 条，先结束本轮。` }); break; }
+        // 只有换到另一条视频才进入随机等待；停留/分享/评论等还在同一条视频上的动作直接继续。
+        const changedVideo = currentWorkId(current.state || current) !== observedState.video.id;
+        if (!changedVideo) continue;
         const restSeconds = WATCH_PACING.minSeconds + Math.floor(Math.random() * (WATCH_PACING.maxSeconds - WATCH_PACING.minSeconds + 1));
         try { await this.execute('douyin_pause'); } catch {}
         this.phase = 'waiting'; this.save({ phase: 'waiting', pendingRequests: 0 });
-        this.onEvent({ type: 'watch.pacing', message: '下一条前随机休息 ' + restSeconds + ' 秒。' });
+        this.onEvent({ type: 'watch.pacing', message: '换视频后随机休息 ' + restSeconds + ' 秒。' });
         await this.delayImpl(restSeconds * 1000, this.abort.signal);
         this.assertAllowed();
         try { current = await this.execute('douyin_play'); } catch {}
