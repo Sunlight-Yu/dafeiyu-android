@@ -40,7 +40,13 @@ export class ScheduledWatch {
     let operation;this.control(()=>{if(!this.policy().enabled)return;const ledger=this.ledger(),last=ledger.runs.at(-1);
       const failedRuns=ledger.runs.filter(item=>item.key===slot.key&&item.status==='failed');
       // 登录/验证等需要人工处理的失败当天不再自动重试；偶发运行失败（如换片输入未确认）允许自动重试（最多 50 次/天、间隔 30 秒），配合视频页重建自愈。
-      if(failedRuns.some(item=>/登录|验证|需要人工|账号异常|扫码|拖动滑块/.test(item.error||'')))return;
+      // “人格学习证据”校验的提示会列出“登录、验证、私信…”等页面类型，它不是登录失败；
+      // 如果不排除，这个通用的证据拒绝会被误判成需要人工登录，从而停止所有自动重试。
+      if(failedRuns.some(item=>{
+        const error=String(item.error||'');
+        if(error.includes('人格学习需要真实可播放作品状态')) return false;
+        return /登录|验证|需要人工|账号异常|扫码|拖动滑块/.test(error);
+      }))return;
       if(failedRuns.length>=50)return;
       const lastFailed=failedRuns.at(-1);
       if(lastFailed&&this.now()-Date.parse(lastFailed.completedAt||'')<30000)return;
