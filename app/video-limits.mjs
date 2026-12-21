@@ -58,9 +58,26 @@ export class VideoLimits {
     const legacySchedule=optional(this.scheduleFile,null);initialize(this.policyFile,{...DEFAULT_VIDEO_POLICY,...(legacySchedule?.maxRequests!==undefined?{dailyRequests:legacySchedule.maxRequests}:{})});initialize(this.sessionsFile,{version:1,current:null});initialize(this.usageFile,{version:1,days:{},active:null});this.enforcing=false;
   }
   control(action) {
-    let descriptor;const token=randomUUID();try{descriptor=fs.openSync(this.guardFile,'wx',0o600);}catch(error){if(error.code==='EEXIST')throw Object.assign(new Error('视频设置正在更新，或控制锁需要人工核对；未自动删除。'),{status:409,code:'VIDEO_CONTROL_BUSY'});throw error;}
-    try{fs.writeFileSync(descriptor,JSON.stringify({pid:process.pid,token}));}finally{fs.closeSync(descriptor);}
-    try{return action();}finally{const guard=read(this.guardFile);if(guard.token===token&&guard.pid===process.pid)fs.unlinkSync(this.guardFile);}
+    const token=randomUUID();
+    for(let attempt=0;attempt<3;attempt++){
+      let descriptor;
+      try{descriptor=fs.openSync(this.guardFile,'wx',0o600);}catch(error){
+        if(error.code!=='EEXIST')throw error;
+        // 进程被强杀时可能留下短命的视频控制锁。只在锁主确实不存在、锁龄≥60秒、
+        // 且文件里的 pid/token 前后未变时清理；其他情况仍按“需要人工核对”处理，绝不抢锁。
+        let guard=null;try{guard=read(this.guardFile);}catch{}
+        if(guard&&Number.isSafeInteger(guard.pid)&&guard.pid>0&&typeof guard.token==='string'&&guard.token&&!alive(guard.pid)){
+          try{
+            const age=Date.now()-fs.statSync(this.guardFile).mtimeMs;
+            if(age>=60_000){const latest=read(this.guardFile);if(latest?.pid===guard.pid&&latest?.token===guard.token){fs.unlinkSync(this.guardFile);console.warn('发现已退出进程留下的视频控制锁（pid='+guard.pid+'，锁龄 '+Math.round(age/1000)+' 秒），已清理后重试。');continue;}}
+          }catch{}
+        }
+        throw Object.assign(new Error('视频设置正在更新，或控制锁需要人工核对；未自动删除。'),{status:409,code:'VIDEO_CONTROL_BUSY'});
+      }
+      try{fs.writeFileSync(descriptor,JSON.stringify({pid:process.pid,token}));}finally{fs.closeSync(descriptor);}
+      try{return action();}finally{let guard=null;try{guard=read(this.guardFile);}catch{}if(guard?.token===token&&guard?.pid===process.pid)fs.unlinkSync(this.guardFile);}
+    }
+    throw Object.assign(new Error('视频设置正在更新，或控制锁需要人工核对；未自动删除。'),{status:409,code:'VIDEO_CONTROL_BUSY'});
   }
   policy() {
     const raw=read(this.policyFile),schedule=optional(this.scheduleFile,null);

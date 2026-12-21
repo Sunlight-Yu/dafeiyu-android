@@ -7,7 +7,7 @@ export const LEGACY_ROLE_CARD_FILE = 'D:/codex分局/大肥鱼/persona/role-card
 export const GENERATED_START = '<!-- DOUYIN_PERSONA_GENERATED:START -->';
 export const GENERATED_END = '<!-- DOUYIN_PERSONA_GENERATED:END -->';
 const MAX_CARD_BYTES = 65_536;
-const MAX_STATE_BYTES = 8 * 1024 * 1024;
+const MAX_STATE_BYTES = 32 * 1024 * 1024;
 const SOURCES = new Set(['api', 'dsh']);
 const WAIT = new Int32Array(new SharedArrayBuffer(4));
 const digest = value => createHash('sha256').update(value).digest('hex');
@@ -255,7 +255,9 @@ export class PersonaMemory {
     finally { try { if (read(this.lockFile, 1024, true) === owner) fs.unlinkSync(this.lockFile); } catch { /* 不删除已被替换的锁。 */ } }
   }
   writeState(state) {
-    const raw = JSON.stringify(state, null, 2) + '\n';
+    // 证据文件可能会随观看缓慢增长。用紧凑 JSON 保存，体积约为缩进版的四分之三；
+    // 上限从 8MB 提高到 32MB，仍然是“超过就明确拒绝”，不丢旧证据。
+    const raw = JSON.stringify(state) + '\n';
     if (Buffer.byteLength(raw) > MAX_STATE_BYTES) throw error('PERSONA_CAPACITY', '人格证据达到文件上限，本次没有丢弃旧证据或伪造保存。');
     atomic(this.stateFile, raw);
   }
